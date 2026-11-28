@@ -65,3 +65,7 @@ alter table requests enable row level security;
 alter table gmail_grants enable row level security;
 alter table dealer_threads enable row level security;
 alter table sent_messages enable row level security;
+
+-- Server access (works whether or not "auto-grant API access" was on)
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
