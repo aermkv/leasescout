@@ -15,7 +15,7 @@ const TONES = [
 const blank = () => ({
   type: "lease", condition: "new", cars: [], months: "36", miles: "10,000", down: "$0",
   pay: "Dealer financing", term: "60", cashDown: "$5,000", trade: "No", tradeCar: "", custom: {},
-  zip: "", radius: "25", timing: "Within a month",
+  zip: "", radius: "50 mi", timing: "Within a month",
   name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
   step: 0, maxStep: 0, submitted: null
 });
@@ -25,7 +25,7 @@ let error = "";
 let busy = false;
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; if (/^\d+$/.test(s.radius)) s.radius += " mi"; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
   return blank();
 }
 function save() {
@@ -146,8 +146,7 @@ function vArea() {
   <fieldset class="group"><legend>Cash due at signing</legend>${segx("down", ["$0", "$2,000", "$5,000"])}</fieldset>`;
   return head(4, buy ? "Payment & area" : "Terms & area", buy ? "Dealers quote the out-the-door price: car, fees and tax, so the numbers compare like for like." : "Every dealer is asked for these exact terms, so the numbers compare like for like. Tap Other to type your own.") + terms + `
   <div class="field group" style="max-width:260px"><label for="zip">ZIP code</label><input id="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" data-k="zip" value="${esc(S.zip)}" placeholder="33141"></div>
-  <fieldset class="group"><legend>How far would you drive to pick it up?</legend>${seg("radius", ["15", "25", "50", "75", "150"], S.radius, " mi")}</fieldset>
-  ${/^\d{5}$/.test(S.zip) && !/^3[34]\d{3}$/.test(S.zip) ? `<p class="note" style="margin-bottom:24px">The pilot runs in South Florida. You can still send your request and we'll let you know when your area opens.</p>` : ""}
+  <fieldset class="group"><legend>How far would you go for the right deal?</legend><p class="dim" style="font-size:13px;margin:-4px 0 4px">Farther dealers often deliver or are worth a flight and a drive home.</p>${seg("radius", ["25 mi", "50 mi", "100 mi", "250 mi", "Anywhere"], S.radius)}</fieldset>
   <div class="field group" style="max-width:360px"><label for="timing">When do you need the car?</label><select id="timing" data-k="timing">${["As soon as possible", "Within a month", "In 1 to 3 months", "Just exploring"].map((t) => `<option ${t === S.timing ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
 }
 
@@ -205,7 +204,7 @@ function vSend() {
   <div class="group" style="gap:14px">
     <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
-    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>The pilot is free. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
+    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Lease Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
   </div>`;
 }
 
@@ -239,7 +238,7 @@ function summaryRows() {
     ["Cars", S.cars.length ? S.cars.map((c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim ? " " + c.trim : "")).join(", ") : "—", 1],
     ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—", 2],
     [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
-    ["Area", S.zip ? `${S.zip} · within ${S.radius} mi` : "—", 3],
+    ["Area", S.zip ? `${S.zip} · ${S.radius === "Anywhere" ? "anywhere in the US" : "within " + S.radius}` : "—", 3],
     ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Lease Scout, you copied", 4],
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];

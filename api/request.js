@@ -38,7 +38,7 @@ export default handle(async (req, res) => {
   const row = {
     status: "new", deal_type: type, deal,
     name: str(b.name, 120), email, phone: str(b.phone, 40), updates_by: oneOf(b.updates, ["Email", "Text"], "Email"),
-    zip: str(b.zip, 5), radius_mi: parseInt(b.radius, 10) || 25,
+    zip: str(b.zip, 5), radius_mi: b.radius === "Anywhere" ? 0 : parseInt(b.radius, 10) || 50,   // 0 = anywhere in the US
     months: type === "lease" ? parseInt(b.months, 10) || 36 : parseInt(b.term, 10) || 0,
     miles: type === "lease" ? str(b.miles, 10) : "", due_at_signing: type === "lease" ? str(b.down, 20) : str(b.cashDown, 20), timing: str(b.timing, 40),
     sender, tone: oneOf(b.tone, ["vary", "brief", "friendly", "business"], "vary"),
