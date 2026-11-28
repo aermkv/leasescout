@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lease Scout — dealers compete, you don't</title>
+<meta name="description" content="Tell us the cars you're weighing. We get written lease quotes from dealers near you, push back on marked-up rates and fees, and hand you one comparison.">
+<meta name="theme-color" content="#0C0D0E">
+<meta property="og:title" content="Lease Scout — dealers compete, you don't">
+<meta property="og:description" content="Written lease quotes from dealers near you, negotiated and compared. Free pilot in South Florida.">
+<meta property="og:image" content="/assets/img/glc.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/site.css">
+<style>
+.hero{position:relative;min-height:min(86vh,760px);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 45%}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,13,14,.35) 0%,rgba(12,13,14,0) 30%,rgba(12,13,14,.6) 62%,rgba(12,13,14,.97) 100%)}
+.hero-in{position:relative;z-index:1;padding:0 var(--pad) 40px;display:grid;gap:28px}
+.hero h1{font-size:clamp(64px,13vw,150px)}
+.hero p{font-size:17px;color:#E2E2DE;max-width:44ch}
+.hero .side{display:grid;gap:18px;max-width:420px}
+@media (min-width:1000px){.hero-in{grid-template-columns:1fr 400px;align-items:end;gap:48px;padding-bottom:56px}}
+section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:28px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line2)}
+.stat{padding:22px 16px 6px 0;display:grid;gap:8px;align-content:start}
+.stat+.stat{padding-left:16px;border-left:1px solid var(--line)}
+.stat:nth-child(3){border-left:0;padding-left:0;border-top:1px solid var(--line)}
+.stat:nth-child(4){border-top:1px solid var(--line)}
+.stat b{font-family:var(--display);font-stretch:70%;font-weight:900;font-size:clamp(48px,9vw,88px);line-height:.9}
+@media (min-width:900px){.stats{grid-template-columns:1fr 1fr 1.5fr 1fr}.stat:nth-child(3),.stat:nth-child(4){border-top:0}.stat:nth-child(3){border-left:1px solid var(--line);padding-left:16px}}
+.steps{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
+.steps li{background:var(--ink);padding:24px;display:grid;gap:10px;align-content:start}
+.steps .n{font-family:var(--mono);font-size:12px;color:var(--signal)}
+.steps h3{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:26px;line-height:1;text-transform:uppercase}
+@media (min-width:700px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1100px){.steps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.split{display:grid;border-bottom:1px solid var(--line)}
+.split .pic{position:relative;min-height:300px}
+.split .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.split .pic .credit{position:absolute;left:16px;bottom:12px;color:#D6D6D2}
+.split .txt{padding:56px var(--pad);display:grid;gap:24px;align-content:start}
+.rules li{padding:16px 0;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.rules li:last-child{border-bottom:0}
+.rules b{font-weight:600}
+@media (min-width:900px){.split{grid-template-columns:1fr 1fr}.split .pic{min-height:520px}}
+.cars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cars figure{display:grid;gap:8px}
+.cars img{aspect-ratio:4/3;object-fit:cover;width:100%}
+.cars b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:22px;text-transform:uppercase;line-height:1}
+@media (min-width:900px){.cars{grid-template-columns:repeat(5,minmax(0,1fr))}}
+footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:var(--faint)}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/">Lease Scout</a>
+  <nav aria-label="Main" class="mono">
+    <a class="navlink" href="#how">How it works</a>
+    <a class="navlink" href="#results">First run</a>
+    <a class="navlink" href="#rules">Ground rules</a>
+    <a class="btn" href="/start/">Start <span aria-hidden="true">→</span></a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <img src="/assets/img/glc.jpg" alt="Dark blue Mercedes-Benz GLC driving on a city road" fetchpriority="high">
+  <div class="hero-in">
+    <div style="display:grid;gap:18px">
+      <div class="mono" style="color:#D6D6D2">Written lease quotes · Free pilot · South Florida</div>
+      <h1 class="display">Dealers compete.<br>You don't.</h1>
+    </div>
+    <div class="side">
+      <p>Tell us the cars you're weighing. We get itemized lease quotes from dealers near you in writing, push back on marked-up rates and fees, and hand you one comparison. You only talk to the dealer that wins.</p>
+      <a class="btn" href="/start/">Start a search <span aria-hidden="true">→</span></a>
+      <span class="credit">Photo: Dinkun Chen, CC BY-SA 4.0, edited</span>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="results">
+  <div class="head"><h2 class="h2">The first run</h2><p class="dim" style="font-size:14px;max-width:52ch">One shopper, five models, Miami, November 2026. A single search, so an example, not a promise.</p></div>
+  <div class="stats">
+    <div class="stat"><span class="mono dim">Dealers emailed</span><b>19</b></div>
+    <div class="stat"><span class="mono dim">Written quotes</span><b>10</b></div>
+    <div class="stat"><span class="mono dim">Lexus UX 300h, one dealer</span><b>$799 → $589</b><span class="dim" style="font-size:13px">a month, tax in, nothing due at signing</span></div>
+    <div class="stat"><span class="mono dim">Saved over 36 months</span><b style="color:var(--signal)">$7,560</b></div>
+  </div>
+  <p class="dim" style="font-size:14px;max-width:72ch;margin-top:24px">Five days of written counter-offers. It started when the dealer's marked-up money factor was pointed out, and finished with competing quotes from other dealers.</p>
+</section>
+
+<section class="band" id="how">
+  <div class="head"><h2 class="h2">How it works</h2></div>
+  <ol class="steps">
+    <li><span class="n">01</span><h3>Pick your cars</h3><p class="dim" style="font-size:14px">Up to five, any makes. Add must-haves and colors you'd rule out. About two minutes.</p></li>
+    <li><span class="n">02</span><h3>We check the specs</h3><p class="dim" style="font-size:14px">Which trim actually includes the 360° camera? We work that out before any dealer is asked.</p></li>
+    <li><span class="n">03</span><h3>Dealers quote in writing</h3><p class="dim" style="font-size:14px">Every dealer gets the same itemized request. The best real quote goes back to the others to beat.</p></li>
+    <li><span class="n">04</span><h3>You pick a winner</h3><p class="dim" style="font-size:14px">One side-by-side comparison, catches called out. You sign with the dealer directly.</p></li>
+  </ol>
+</section>
+
+<section class="split" id="rules">
+  <div class="pic"><img src="/assets/img/x3.jpg" alt="Black BMW X3 in a parking space" loading="lazy"><span class="credit">Photo: Alexander-93, CC BY-SA 4.0, edited</span></div>
+  <div class="txt">
+    <h2 class="h2">A real buyer behind every email</h2>
+    <ul class="rules">
+      <li><b>You're copied on every thread</b><span class="dim" style="font-size:14px">Emails go out in your name. You see every word, and dealers can see a real person is in the loop.</span></li>
+      <li><b>Written by an assistant, checked by a person</b><span class="dim" style="font-size:14px">If a dealer asks who's writing, they get a straight answer.</span></li>
+      <li><b>Nothing is agreed without you</b><span class="dim" style="font-size:14px">No deposits, appointments or "I'll take it". Your credit and income stay private.</span></li>
+      <li><b>Free while we're testing</b><span class="dim" style="font-size:14px">Dealers never pay us. In return we ask to use your results with your name removed.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band">
+  <div class="head"><h2 class="h2">Weigh up to five at once</h2><a class="btn" href="/start/">Start a search <span aria-hidden="true">→</span></a></div>
+  <div class="cars">
+    <figure><img src="/assets/img/ux.jpg" alt="Copper Lexus UX parked outdoors" loading="lazy"><figcaption><span class="mono dim">Lexus</span><br><b>UX 300h</b></figcaption></figure>
+    <figure><img src="/assets/img/glc2.jpg" alt="Black Mercedes-Benz GLC parked by a glass-block wall" loading="lazy"><figcaption><span class="mono dim">Mercedes-Benz</span><br><b>GLC</b></figcaption></figure>
+    <figure><img src="/assets/img/crv.jpg" alt="Black Honda CR-V seen from the side" loading="lazy"><figcaption><span class="mono dim">Honda</span><br><b>CR-V Hybrid</b></figcaption></figure>
+    <figure><img src="/assets/img/x3.jpg" alt="Black BMW X3 in a parking space" loading="lazy"><figcaption><span class="mono dim">BMW</span><br><b>X3</b></figcaption></figure>
+    <figure><img src="/assets/img/q5.jpg" alt="Blue Audi Q5 in front of a grey wall" loading="lazy"><figcaption><span class="mono dim">Audi</span><br><b>Q5</b></figcaption></figure>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p style="max-width:70ch">Lease Scout is a working name for a pilot service. Quotes come from dealers and are subject to credit approval and stock. Buying support is planned; the pilot covers leases only. <a href="/privacy.html">Privacy</a></p>
+  <p class="credit" style="max-width:80ch">Photos: Wikimedia Commons, CC BY-SA 4.0, edited. Lexus UX: Alexander Migl · Mercedes GLC: Dinkun Chen, Damian B Oh · Honda CR-V: Dinkun Chen · BMW X3: Alexander-93 · Audi Q5: Alexander Migl.</p>
+</footer>
+</body>
+</html>

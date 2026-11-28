@@ -1,0 +1,67 @@
+-- Lease Scout database. Run once in Supabase: SQL Editor → New query → paste → Run.
+-- RLS is on with no policies, so only the server (service-role key) can read or write.
+
+create extension if not exists pgcrypto;
+
+create table if not exists requests (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  status text not null default 'new',            -- new · reviewing · outreach · comparing · closed
+  name text not null,
+  email text not null,
+  phone text,
+  updates_by text not null default 'Email',
+  zip text not null,
+  radius_mi int not null default 25,
+  months int not null default 36,
+  miles text,
+  due_at_signing text,
+  timing text,
+  sender text not null default 'scout',          -- scout · gmail
+  gmail_email text,
+  tone text not null default 'vary',             -- vary · brief · friendly · business
+  cars jsonb not null default '[]',
+  consent jsonb not null,
+  source text,
+  user_agent text,
+  notes text
+);
+
+create table if not exists gmail_grants (
+  request_id uuid primary key references requests(id) on delete cascade,
+  google_email text,
+  refresh_token_enc text not null,               -- AES-256-GCM, key in TOKEN_KEY (never stored here)
+  scope text,
+  revoked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- One row per dealer conversation, for the voice / sender experiment (randomized by dealer).
+create table if not exists dealer_threads (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid references requests(id) on delete cascade,
+  dealer text not null,
+  dealer_email text,
+  car text,
+  sender text not null,                          -- scout · gmail
+  voice text not null,                           -- brief · friendly · business
+  first_sent_at timestamptz,
+  first_reply_at timestamptz,
+  first_quote_at timestamptz,
+  quote_complete boolean,
+  monthly numeric, due_at_signing numeric, msrp numeric, selling_price numeric,
+  outcome text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists sent_messages (
+  id bigserial primary key,
+  request_id uuid references requests(id) on delete cascade,
+  gmail_id text, thread_id text, to_addr text, subject text,
+  sent_at timestamptz not null default now()
+);
+
+alter table requests enable row level security;
+alter table gmail_grants enable row level security;
+alter table dealer_threads enable row level security;
+alter table sent_messages enable row level security;

@@ -1,0 +1,76 @@
+// Shared helpers for the Vercel functions. No npm dependencies: Node 18+ fetch and crypto only.
+import crypto from "node:crypto";
+
+export const env = (k, required = true) => {
+  const v = process.env[k];
+  if (required && !v) throw Object.assign(new Error(`Server is missing ${k}`), { status: 500 });
+  return v || "";
+};
+
+export function send(res, status, body) {
+  res.statusCode = status;
+  res.setHeader("content-type", "application/json; charset=utf-8");
+  res.setHeader("cache-control", "no-store");
+  res.end(JSON.stringify(body));
+}
+
+export async function readJson(req, limit = 64 * 1024) {
+  if (req.body && typeof req.body === "object") return req.body;
+  let size = 0; const chunks = [];
+  for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error("Request too large"), { status: 413 }); chunks.push(c); }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
+  catch { throw Object.assign(new Error("Invalid JSON"), { status: 400 }); }
+}
+
+// Supabase REST (PostgREST) with the service-role key. Tables are locked down by RLS; only this server writes.
+export async function db(path, { method = "GET", body, prefer } = {}) {
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
+      authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`,
+      "content-type": "application/json",
+      ...(prefer ? { prefer } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const text = await r.text();
+  if (!r.ok) throw Object.assign(new Error(`Database error ${r.status}: ${text.slice(0, 200)}`), { status: 502 });
+  return text ? JSON.parse(text) : null;
+}
+
+// Short HMAC tokens tie a browser to the request it created (for Gmail connect and sender changes).
+export const sign = (value) => crypto.createHmac("sha256", env("APP_SECRET")).update(String(value)).digest("base64url").slice(0, 32);
+export const verify = (value, token) => {
+  const a = Buffer.from(sign(value)), b = Buffer.from(String(token || ""));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+// Refresh tokens are encrypted at rest with AES-256-GCM (TOKEN_KEY: 32 bytes, base64).
+const key = () => {
+  const k = Buffer.from(env("TOKEN_KEY"), "base64");
+  if (k.length !== 32) throw Object.assign(new Error("TOKEN_KEY must be 32 bytes, base64-encoded"), { status: 500 });
+  return k;
+};
+export function encrypt(plain) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", key(), iv);
+  const enc = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), enc].map((b) => b.toString("base64url")).join(".");
+}
+export function decrypt(blob) {
+  const [iv, tag, enc] = String(blob).split(".").map((s) => Buffer.from(s, "base64url"));
+  const d = crypto.createDecipheriv("aes-256-gcm", key(), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
+}
+
+export const siteUrl = () => env("SITE_URL").replace(/\/$/, "");
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+
+export function handle(fn) {
+  return async (req, res) => {
+    try { await fn(req, res); }
+    catch (e) { send(res, e.status || 500, { error: e.status && e.status < 500 ? e.message : "Something went wrong on our side." }); if (!e.status || e.status >= 500) console.error(e); }
+  };
+}

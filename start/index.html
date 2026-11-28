@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Start a search — Lease Scout</title>
+<meta name="theme-color" content="#0C0D0E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/intake.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/">Lease Scout</a>
+  <span class="mono faint" id="saved" aria-live="polite"></span>
+</header>
+<div class="progress" id="progress" aria-hidden="true"></div>
+<div class="shell">
+  <main id="app" tabindex="-1"></main>
+  <aside class="summary" id="summary" aria-label="Your request so far"></aside>
+</div>
+<div class="navbar" id="navbar"></div>
+<noscript><p style="padding:24px">This form needs JavaScript. You can also email us your request.</p></noscript>
+<script type="module" src="/assets/js/intake.js"></script>
+</body>
+</html>

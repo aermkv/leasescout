@@ -1,0 +1,302 @@
+import { MAKES, PHOTOS, FEATURES, COLORS } from "./models.js";
+
+const KEY = "leasescout-intake-v2";
+const STEPS = ["type", "cars", "specs", "area", "send"];
+const MAX_CARS = 5;
+const DRIVES = ["No preference", "AWD preferred", "AWD only", "FWD / RWD fine"];
+const TONES = [
+  { id: "vary", label: "Mix it up", note: "Each dealer gets one of three styles (brief, friendly or businesslike) and keeps it for the whole conversation. We track which style gets the best quotes." },
+  { id: "brief", label: "Brief", note: "Two or three lines, straight to the numbers." },
+  { id: "friendly", label: "Friendly", note: "Warmer and a little conversational, still clear about what's needed." },
+  { id: "business", label: "Businesslike", note: "Organized and direct, without reading like a form letter." }
+];
+
+const blank = () => ({
+  type: "lease", cars: [], months: "36", miles: "10,000", down: "$0", zip: "", radius: "25", timing: "Within a month",
+  name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
+  step: 0, submitted: null
+});
+let S = load();
+let pick = { make: "", model: "", other: "" };
+let error = "";
+let busy = false;
+
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) return Object.assign(blank(), d); } catch (e) {}
+  return blank();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); flash("Saved on this device"); } catch (e) {}
+}
+let flashT;
+function flash(t) { const el = $("#saved"); if (!el) return; el.textContent = t; clearTimeout(flashT); flashT = setTimeout(() => (el.textContent = ""), 1600); }
+function $(s) { return document.querySelector(s); }
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const carName = (c) => [c.make, c.model === "Other" ? c.other : c.model].filter(Boolean).join(" ");
+const firstName = () => (S.name.trim().split(/\s+/)[0] || "Sam");
+const photo = (c) => PHOTOS[c.make + "|" + c.model];
+
+// ---------- step views ----------
+function head(n, title, text) {
+  return `<div class="step-head"><div class="mono faint">${String(n).padStart(2, "0")} / 05</div><h1 id="step-title" tabindex="-1">${title}</h1>${text ? `<p>${text}</p>` : ""}</div>`;
+}
+
+function vType() {
+  return head(1, "Leasing or buying?", "Nothing goes to a dealer until you confirm on the last step. About two minutes.") + `
+  <div class="choices" role="group" aria-label="Leasing or buying">
+    <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${S.type === "lease"}"><span class="mono">${S.type === "lease" ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">Fixed term, monthly payment. Hand it back or buy it out at the end.</span></span></button>
+    <button type="button" class="choice" disabled aria-disabled="true"><span class="mono">Coming soon</span><span><span class="t">Buy</span><br><span class="d">Cash or finance quotes on new cars.</span></span></button>
+  </div>`;
+}
+
+function vCars() {
+  const makes = Object.keys(MAKES);
+  const models = pick.make ? MAKES[pick.make].map((m) => m[0]) : [];
+  const full = S.cars.length >= MAX_CARS;
+  const cards = S.cars.map((c) => {
+    const p = photo(c);
+    return `<article class="carcard">
+      <div class="ph">${p ? `<img src="${p.src}" alt="${esc(carName(c))}" loading="lazy">` : `<div class="mono-ph" aria-hidden="true">${esc(c.model === "Other" ? c.other : c.model)}</div>`}<span class="tag">${esc(c.make)}</span><button type="button" class="remove" data-act="rm" data-id="${c.id}" aria-label="Remove ${esc(carName(c))}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6"/></svg></button></div>
+      <div class="meta"><b>${esc(c.model === "Other" ? c.other : c.model)}</b></div>
+      ${p ? `<span class="credit">Photo: ${esc(p.credit)}, CC BY-SA 4.0, edited</span>` : ""}
+    </article>`;
+  }).join("");
+  return head(2, "Which cars are you weighing?", "Up to five, any makes. Every dealer quotes the same terms, so they line up side by side.") + `
+  <div class="adder" ${full ? 'aria-disabled="true"' : ""}>
+    <div class="field"><label for="make">Make</label>
+      <select id="make" data-pick="make" ${full ? "disabled" : ""}><option value="">Choose a make</option>${makes.map((m) => `<option ${m === pick.make ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+    <div class="field"><label for="model">Model</label>
+      <select id="model" data-pick="model" ${pick.make && !full ? "" : "disabled"}><option value="">${pick.make ? "Choose a model" : "Pick a make first"}</option>${models.map((m) => `<option ${m === pick.model ? "selected" : ""}>${esc(m)}</option>`).join("")}${pick.make ? `<option value="Other" ${pick.model === "Other" ? "selected" : ""}>Other — type it</option>` : ""}</select></div>
+    ${pick.model === "Other" ? `<div class="field" style="grid-column:1/-1"><label for="other">Model name</label><input id="other" type="text" data-pick="other" value="${esc(pick.other)}" autocomplete="off" placeholder="e.g. Cayenne Coupe"></div>` : ""}
+    <button type="button" class="btn" data-act="add" ${full ? "disabled" : ""}>Add car <span aria-hidden="true">+</span></button>
+  </div>
+  <div class="mono" style="margin-bottom:12px">${S.cars.length} of ${MAX_CARS} added${full ? " · remove one to add another" : ""}</div>
+  ${S.cars.length ? `<div class="garage">${cards}</div>` : `<div class="empty">No cars yet. Pick a make and model above.</div>`}`;
+}
+
+function vSpecs() {
+  return head(3, "Features & colors", "Tell us what matters on each car. We check which trims and packages include them before any dealer is asked.") +
+    S.cars.map((c, i) => {
+      const p = photo(c);
+      const nf = c.feats.length, no = c.out.length;
+      const status = [nf ? nf + " must-have" + (nf > 1 ? "s" : "") : "", no ? no + " color" + (no > 1 ? "s" : "") + " ruled out" : ""].filter(Boolean).join(" · ") || "Any spec, any color";
+      return `<details class="spec" ${i === 0 ? "open" : ""}>
+        <summary>${p ? `<img src="${p.src}" alt="">` : `<span class="thumb" aria-hidden="true"></span>`}<span class="nm"><span class="mono faint">${esc(c.make)}</span><b>${esc(c.model === "Other" ? c.other : c.model)}</b><span class="dim" style="font-size:13px">${esc(status)}</span></span></summary>
+        <div class="body">
+          <div class="row2">
+            <div class="field"><label for="trim-${c.id}">Trim <small>optional</small></label><input id="trim-${c.id}" type="text" data-car="${c.id}" data-k="trim" value="${esc(c.trim)}" placeholder="e.g. Premium, Sport Touring" autocomplete="off"></div>
+            <div class="field"><label for="drive-${c.id}">Drivetrain</label><select id="drive-${c.id}" data-car="${c.id}" data-k="drive">${DRIVES.map((d) => `<option ${d === c.drive ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+          </div>
+          <fieldset class="group" style="margin:0"><legend>Must-haves</legend><div class="chips">
+            ${FEATURES.map((f) => `<button type="button" class="chip" data-act="feat" data-id="${c.id}" data-v="${esc(f)}" aria-pressed="${c.feats.includes(f)}">${c.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
+          </div></fieldset>
+          <fieldset class="group" style="margin:0"><legend>Colors · tap any you'd rule out</legend><div class="swatches">
+            ${COLORS.map(([n, hex]) => `<button type="button" class="sw" data-act="out" data-id="${c.id}" data-v="${n}" aria-pressed="${c.out.includes(n)}" aria-label="${c.out.includes(n) ? "Ruled out: " : "OK: "}${n}"><span class="c" style="background:${hex}"></span>${n}</button>`).join("")}
+          </div><span class="mono" style="margin-top:6px">${c.out.length ? "Any color except " + esc(c.out.join(", ")) : "Any color"}</span></fieldset>
+        </div>
+      </details>`;
+    }).join("");
+}
+
+function seg(name, opts, val, suffix) {
+  return `<div class="chips" role="radiogroup">${opts.map((o) => `<button type="button" class="chip mono" role="radio" data-act="set" data-k="${name}" data-v="${esc(o)}" aria-pressed="${o === val}" aria-checked="${o === val}">${esc(o)}${suffix || ""}</button>`).join("")}</div>`;
+}
+function vArea() {
+  return head(4, "Terms & area", "Every dealer is asked for these exact terms, so the numbers compare like for like.") + `
+  <fieldset class="group"><legend>Lease length (months)</legend>${seg("months", ["24", "36", "39", "48"], S.months)}</fieldset>
+  <fieldset class="group"><legend>Miles per year</legend>${seg("miles", ["7,500", "10,000", "12,000", "15,000"], S.miles)}</fieldset>
+  <fieldset class="group"><legend>Cash due at signing</legend>${seg("down", ["$0", "Up to $2,000", "Flexible"], S.down)}</fieldset>
+  <div class="field group" style="max-width:260px"><label for="zip">ZIP code</label><input id="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" data-k="zip" value="${esc(S.zip)}" placeholder="33141"></div>
+  <fieldset class="group"><legend>How far would you drive to pick it up?</legend>${seg("radius", ["15", "25", "50", "75"], S.radius, " mi")}</fieldset>
+  ${/^\d{5}$/.test(S.zip) && !/^3[34]\d{3}$/.test(S.zip) ? `<p class="note" style="margin-bottom:24px">The pilot runs in South Florida. You can still send your request and we'll let you know when your area opens.</p>` : ""}
+  <div class="field group" style="max-width:360px"><label for="timing">When do you need the car?</label><select id="timing" data-k="timing">${["As soon as possible", "Within a month", "In 1 to 3 months", "Just exploring"].map((t) => `<option ${t === S.timing ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+}
+
+function previewText() {
+  const c = S.cars[0];
+  const car = c ? carName(c) + (c.trim ? " " + c.trim : "") : "UX 300h Premium";
+  const n = firstName();
+  const terms = `${S.months}-month, ${S.miles}-mile`;
+  const t = S.tone === "vary" ? "friendly" : S.tone;
+  if (t === "brief") return `Hi Andres,\nBest ${S.months} / ${S.miles.replace(",000", "k")} lease on a ${car}, ${S.down} due at signing? Itemized in the email, please.\n${n}`;
+  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on a ${car}: ${S.months} months, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
+  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing? Itemized would be great.\nThanks,\n${n}`;
+}
+
+function vSend() {
+  const tone = TONES.find((t) => t.id === S.tone) || TONES[0];
+  const senderCards = [
+    { id: "scout", tag: "Recommended", title: "Lease Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
+    { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied." }
+  ];
+  return head(5, "Hand it off", "You hear from us once there are quotes worth comparing, not once per dealer.") + `
+  <div class="row2 group">
+    <div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" data-k="name" value="${esc(S.name)}"></div>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" inputmode="email" data-k="email" value="${esc(S.email)}"></div>
+  </div>
+  <div class="row2 group">
+    <div class="field"><label for="phone">Mobile <small>optional, for updates by text</small></label><input id="phone" type="tel" autocomplete="tel" data-k="phone" value="${esc(S.phone)}"></div>
+    <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-bottom:8px">Send me updates by</legend>${seg("updates", ["Email", "Text"], S.updates)}</fieldset>
+  </div>
+  <fieldset class="group"><legend>Which address emails the dealers?</legend><div class="choices">
+    ${senderCards.map((s) => `<button type="button" class="choice" style="min-height:130px" data-act="set" data-k="sender" data-v="${s.id}" aria-pressed="${S.sender === s.id}"><span class="mono">${s.tag}</span><span><span class="t" style="font-size:24px">${s.title}</span><br><span class="d">${s.body}</span></span></button>`).join("")}
+  </div></fieldset>
+  <fieldset class="group"><legend>How should the emails sound?</legend>
+    <div class="chips">${TONES.map((t) => `<button type="button" class="chip" data-act="set" data-k="tone" data-v="${t.id}" aria-pressed="${S.tone === t.id}">${t.label}${t.id === "vary" ? " · recommended" : ""}</button>`).join("")}</div>
+    <p class="dim" style="font-size:13px;max-width:60ch">${tone.note}</p>
+  </fieldset>
+  <div class="preview group" aria-label="Preview of a dealer email">
+    <div class="mono faint" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><span>Preview · what a dealer sees</span><span>From: ${esc(S.name || "you")} · Cc: you</span></div>
+    <p>${esc(previewText())}</p>
+    <span class="sig">Sent with help from Lease Scout, my buying assistant. I'm copied on this thread.</span>
+  </div>
+  <div class="group" style="gap:14px">
+    <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written lease quotes from dealers in my name.</span></label>
+    <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
+    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>The pilot is free. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
+  </div>`;
+}
+
+function vDone() {
+  const r = S.submitted || {};
+  const params = new URLSearchParams(location.search);
+  const g = params.get("google");
+  let gmail = "";
+  if (S.sender === "gmail") {
+    if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Dealer emails will go out from your address, and replies will come to us with you copied.</p>`;
+    else gmail = `<div class="preview" style="gap:14px"><b>One more step: connect Gmail</b><p class="dim" style="white-space:normal">Google will ask to let Lease Scout <b>send email on your behalf</b>. We can't read your inbox. While we're in beta, Google shows an "unverified app" notice first: tap <b>Advanced</b>, then <b>Go to Lease Scout</b>.</p>
+      ${g === "error" ? `<p class="err">That didn't go through. Try again, or switch to having Lease Scout send it.</p>` : ""}
+      <a class="gbtn" href="${esc(r.connectUrl || "#")}"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</a>
+      <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Lease Scout send it instead</button></div>`;
+  }
+  return `<div class="done"><div class="step-head"><div class="mono" style="color:var(--ok)">Request received${r.id ? " · " + esc(r.id.slice(0, 8)) : ""}</div><h1 id="step-title" tabindex="-1">You're in.</h1>
+    <p>We'll look over your request and confirm by ${S.updates === "Text" ? "text" : "email"} before anything goes to a dealer.</p></div>
+    ${gmail}
+    <ol class="timeline">
+      <li><span class="w">Today</span><span><b>We check the specs</b><br><span class="dim" style="font-size:14px">Which trims and packages match your must-haves, and which dealers in range carry them.</span></span></li>
+      <li><span class="w">Days 1–3</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
+      <li><span class="w">About day 4</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
+    </ol>
+    <button type="button" class="link" data-act="restart">Start another request</button></div>`;
+}
+
+// ---------- summary ----------
+function vSummary() {
+  const rows = [
+    ["Type", "Lease"],
+    ["Cars", S.cars.length ? S.cars.map((c) => carName(c) + (c.trim ? " " + c.trim : "")).join(", ") : "—"],
+    ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—"],
+    ["Terms", `${S.months} mo · ${S.miles} mi/yr · ${S.down} down`],
+    ["Area", S.zip ? `${S.zip} · within ${S.radius} mi` : "—"],
+    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Lease Scout, you copied"],
+    ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label]
+  ];
+  return `<h2>Your request</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+}
+
+// ---------- validation ----------
+function check(step) {
+  if (step === "cars" && !S.cars.length) return "Add at least one car.";
+  if (step === "area" && !/^\d{5}$/.test(S.zip)) return "Enter a five-digit ZIP code.";
+  if (step === "send") {
+    if (!S.name.trim()) return "Add your name.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return "Enter a valid email address.";
+    if (S.updates === "Text" && S.phone.replace(/\D/g, "").length < 10) return "Add a mobile number for text updates, or choose email.";
+    if (!S.agreeSend || !S.agreeAi || !S.agreeData) return "Tick all three boxes to send your request.";
+  }
+  return "";
+}
+
+// ---------- render ----------
+function render(focus) {
+  const done = !!S.submitted;
+  const stepName = done ? "done" : STEPS[S.step];
+  $("#progress").innerHTML = STEPS.map((_, i) => `<i class="${done || i <= S.step ? "on" : ""}"></i>`).join("");
+  const views = { type: vType, cars: vCars, specs: vSpecs, area: vArea, send: vSend, done: vDone };
+  $("#app").innerHTML = views[stepName]() + `<p class="err" role="alert">${esc(error)}</p>`;
+  $("#summary").innerHTML = vSummary();
+  const last = S.step === STEPS.length - 1;
+  $("#navbar").style.display = done ? "none" : "";
+  $("#navbar").innerHTML = `${S.step > 0 ? `<button type="button" class="link" data-act="back">← Back</button>` : `<a class="link" href="/">← Home</a>`}
+    <button type="button" class="btn" data-act="next" ${busy ? "disabled" : ""}>${busy ? "Sending…" : last ? "Send request" : ["Choose cars", "Features & colors", "Terms & area", "Last step"][S.step]} <span aria-hidden="true">→</span></button>`;
+  if (focus) { const t = $("#step-title"); if (t) { t.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
+}
+
+// ---------- actions ----------
+function go(delta) {
+  if (delta > 0) { const m = check(STEPS[S.step]); if (m) { error = m; render(); return; } }
+  error = "";
+  if (delta > 0 && S.step === STEPS.length - 1) return submit();
+  S.step = Math.max(0, Math.min(STEPS.length - 1, S.step + delta));
+  save(); render(true);
+}
+
+async function submit() {
+  busy = true; render();
+  const payload = Object.assign({}, S, { step: undefined, submitted: undefined, source: location.href, ua: navigator.userAgent });
+  try {
+    const r = await fetch("/api/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.id) throw new Error(j.error || "The server didn't accept the request.");
+    S.submitted = { id: j.id, token: j.token || "", connectUrl: j.connectUrl || "", at: new Date().toISOString() };
+    busy = false; error = ""; save(); render(true);
+  } catch (e) {
+    busy = false; error = "Couldn't send just now (" + e.message + "). Your answers are saved on this device; try again in a minute."; render();
+  }
+}
+
+const app = document.body;
+app.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
+  const car = id && S.cars.find((c) => c.id === id);
+  if (a === "next") return go(1);
+  if (a === "back") return go(-1);
+  if (a === "type") { S.type = v; }
+  else if (a === "set") {
+    S[b.dataset.k] = v;
+    if (b.dataset.k === "sender" && S.submitted && S.submitted.token) {
+      fetch("/api/sender", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: S.submitted.id, token: S.submitted.token, sender: v }) }).catch(() => {});
+    }
+  }
+  else if (a === "add") {
+    if (!pick.make || !pick.model || (pick.model === "Other" && !pick.other.trim())) { error = "Pick a make and a model first."; render(); return; }
+    if (S.cars.some((c) => c.make === pick.make && c.model === pick.model && (c.model !== "Other" || c.other === pick.other))) { error = "That car is already on your list."; render(); return; }
+    S.cars.push({ id: uid(), make: pick.make, model: pick.model, other: pick.other.trim(), trim: "", drive: "No preference", feats: [], out: [] });
+    pick = { make: pick.make, model: "", other: "" }; error = "";
+  }
+  else if (a === "rm") { S.cars = S.cars.filter((c) => c.id !== id); }
+  else if (a === "feat" && car) { car.feats = car.feats.includes(v) ? car.feats.filter((x) => x !== v) : car.feats.concat(v); }
+  else if (a === "out" && car) { car.out = car.out.includes(v) ? car.out.filter((x) => x !== v) : car.out.concat(v); }
+  else if (a === "restart") { S = blank(); history.replaceState(null, "", location.pathname); }
+  else return;
+  const openIdx = [...document.querySelectorAll("details.spec")].map((d) => d.open);
+  save(); render();
+  document.querySelectorAll("details.spec").forEach((d, i) => { if (openIdx[i] !== undefined) d.open = openIdx[i]; });
+  if (a === "add") { const m = $("#model"); if (m) m.focus(); }
+});
+app.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.pick) {
+    pick[t.dataset.pick] = t.value; error = "";
+    if (t.dataset.pick === "make") { pick.model = ""; pick.other = ""; render(); const m = $("#model"); if (m) m.focus(); }
+    else if (t.dataset.pick === "model") { render(); const o = $("#other") || $("#model"); if (o) o.focus(); }
+    return;
+  }
+  if (t.dataset.car) { const c = S.cars.find((x) => x.id === t.dataset.car); if (c) c[t.dataset.k] = t.value; save(); $("#summary").innerHTML = vSummary(); return; }
+  if (t.dataset.k) {
+    if (error) { error = ""; const er = document.querySelector(".err"); if (er) er.textContent = ""; }
+    if (t.type === "checkbox") S[t.dataset.k] = t.checked;
+    else if (t.dataset.k === "zip") { t.value = t.value.replace(/\D/g, "").slice(0, 5); S.zip = t.value; }
+    else S[t.dataset.k] = t.value;
+    save(); $("#summary").innerHTML = vSummary();
+    if (t.dataset.k === "name") { const p = document.querySelector(".preview p"); if (p) p.textContent = previewText(); }
+    if (t.dataset.k === "zip" && t.value.length === 5) { const sel = t.selectionStart; render(); const z = $("#zip"); if (z) { z.focus(); z.setSelectionRange(sel, sel); } }
+  }
+});
+app.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=email],input[type=tel]")) { e.preventDefault(); if (e.target.id === "other") $("[data-act=add]").click(); else go(1); } });
+
+// Returning from Google: ?google=connected|error keeps the done screen.
+if (new URLSearchParams(location.search).get("google") && S.submitted) { S.sender = "gmail"; }
+render();
