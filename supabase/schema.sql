@@ -61,6 +61,10 @@ create table if not exists sent_messages (
   sent_at timestamptz not null default now()
 );
 
+-- Added Nov 28: buy requests and specific-VIN cars (safe to re-run)
+alter table requests add column if not exists deal_type text not null default 'lease';   -- lease · buy
+alter table requests add column if not exists deal jsonb;                                 -- terms for either type
+
 alter table requests enable row level security;
 alter table gmail_grants enable row level security;
 alter table dealer_threads enable row level security;

@@ -11,7 +11,13 @@ export default handle(async (req, res) => {
   const cars = Array.isArray(b.cars) ? b.cars.slice(0, 5).map((c) => ({
     make: str(c.make, 40), model: str(c.model, 60), other: str(c.other, 60), trim: str(c.trim, 80), drive: str(c.drive, 40),
     feats: Array.isArray(c.feats) ? c.feats.slice(0, 20).map((f) => str(f, 60)) : [],
-    out: Array.isArray(c.out) ? c.out.slice(0, 12).map((f) => str(f, 30)) : []
+    out: Array.isArray(c.out) ? c.out.slice(0, 12).map((f) => str(f, 30)) : [],
+    year: str(String(c.year || ""), 4), year_min: str(String(c.yearMin || ""), 4), max_miles: str(String(c.maxMiles || ""), 7),
+    vin: /^[A-HJ-NPR-Z0-9]{17}$/i.test(c.vin || "") ? c.vin.toUpperCase() : "",
+    listing: c.listing && typeof c.listing === "object" ? {
+      price: str(String(c.listing.price || ""), 12), dealer: str(c.listing.dealer, 120), city: str(c.listing.city, 80),
+      url: /^https?:\/\//.test(c.listing.url || "") ? str(c.listing.url, 500) : "", dist: str(String(c.listing.dist || ""), 8)
+    } : null
   })).filter((c) => c.make && c.model) : [];
   const email = str(b.email, 200).toLowerCase();
   const errors = [];
@@ -23,11 +29,18 @@ export default handle(async (req, res) => {
   if (errors.length) return send(res, 400, { error: errors.join(" ") });
 
   const sender = oneOf(b.sender, ["scout", "gmail"], "scout");
+  const type = oneOf(b.type, ["lease", "buy"], "lease");
+  const deal = type === "buy"
+    ? { condition: oneOf(b.condition, ["new", "used", "either"], "new"), pay: oneOf(b.pay, ["Cash", "Dealer financing", "My own loan"], "Cash"),
+        term_months: b.pay === "Dealer financing" ? parseInt(b.term, 10) || null : null, down: b.pay === "Cash" ? "" : str(b.cashDown, 20),
+        trade_in: b.trade === "Yes", trade_car: b.trade === "Yes" ? str(b.tradeCar, 120) : "" }
+    : { months: parseInt(b.months, 10) || 36, miles: str(b.miles, 10), due_at_signing: str(b.down, 20) };
   const row = {
-    status: "new",
+    status: "new", deal_type: type, deal,
     name: str(b.name, 120), email, phone: str(b.phone, 40), updates_by: oneOf(b.updates, ["Email", "Text"], "Email"),
     zip: str(b.zip, 5), radius_mi: parseInt(b.radius, 10) || 25,
-    months: parseInt(b.months, 10) || 36, miles: str(b.miles, 10), due_at_signing: str(b.down, 20), timing: str(b.timing, 40),
+    months: type === "lease" ? parseInt(b.months, 10) || 36 : parseInt(b.term, 10) || 0,
+    miles: type === "lease" ? str(b.miles, 10) : "", due_at_signing: type === "lease" ? str(b.down, 20) : str(b.cashDown, 20), timing: str(b.timing, 40),
     sender, tone: oneOf(b.tone, ["vary", "brief", "friendly", "business"], "vary"),
     cars, consent: { send: true, ai: true, data: true, at: new Date().toISOString() },
     source: str(b.source, 300), user_agent: str(b.ua, 300)

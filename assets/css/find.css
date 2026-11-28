@@ -1,0 +1,62 @@
+/* Car finder. Phone: filters on top (collapse after a search), results below. Desktop: filters left, results right. */
+.find{display:grid;min-height:calc(100vh - 77px)}
+.filters{padding:28px var(--pad) 32px;border-bottom:1px solid var(--line);min-width:0}
+.results{padding:28px var(--pad) 80px;outline:none;min-width:0}
+.f-head{display:grid;gap:12px;margin-bottom:28px}
+.f-head h1{font-size:clamp(52px,12vw,84px)}
+.f-head p{font-size:15px;max-width:44ch}
+.f-body .btn{width:100%}
+.lbl{padding:0 0 8px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.f-toggle{display:none}
+@media (max-width:999px){
+  .filters[data-collapsed=true]{padding-top:12px;padding-bottom:12px}
+  .filters[data-collapsed=true] .f-head,.filters[data-collapsed=true] .f-body{display:none}
+  .filters[data-collapsed=true] .f-toggle{display:grid}
+  .f-toggle{grid-template-columns:auto 1fr auto;gap:12px;align-items:center;width:100%;min-height:52px;padding:0 14px;background:var(--raise);border:1px solid var(--line2);color:var(--paper);text-align:left;cursor:pointer;font-size:14px}
+  .f-toggle span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .f-toggle .mono:last-child{color:var(--signal)}
+}
+@media (min-width:1000px){
+  .find{grid-template-columns:400px minmax(0,1fr)}
+  .filters{border-bottom:0;border-right:1px solid var(--line);padding:40px 28px;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
+  .results{padding:40px var(--pad) 80px}
+  .filters .row2{grid-template-columns:1fr 1fr}
+}
+.r-empty{border:1px dashed var(--line2);padding:28px;display:grid;gap:18px;max-width:720px}
+.r-empty.small{padding:20px;color:var(--dim);font-size:14px;margin-bottom:12px}
+.how{display:grid;gap:0}
+.how li{display:grid;gap:4px;padding:14px 0;border-top:1px solid var(--line);font-size:14px}
+.how b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:22px;text-transform:uppercase;line-height:1}
+.r-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 16px;margin:0 0 18px}
+.r-head>div:not(.chips){display:grid;gap:6px}
+.r-head.far{margin-top:48px;padding-top:28px;border-top:1px solid var(--line2)}
+.r-head .h2 + .mono{width:100%}
+.sort .chip{min-height:36px;font-size:11px}
+.small-note{font-size:13px;margin:-6px 0 16px;max-width:64ch}
+.note.sample{border-color:var(--signal);margin-bottom:24px}
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1400px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.lcard{border:1px solid var(--line2);background:var(--raise);display:grid;grid-template-rows:auto 1fr}
+.lcard .ph{position:relative;aspect-ratio:16/10;overflow:hidden;background:#111314}
+.lcard .ph img{width:100%;height:100%;object-fit:cover}
+.lcard .mono-ph{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-stretch:62%;font-weight:900;font-size:clamp(30px,7vw,52px);text-transform:uppercase;color:#4A4E53;text-align:center;line-height:.85;padding:12px;background:radial-gradient(ellipse at 50% 120%,#24282C 0%,#111314 70%)}
+.lcard .tag,.lcard .dist{position:absolute;top:10px;padding:4px 8px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;background:rgba(12,13,14,.82)}
+.lcard .tag{left:10px}
+.lcard .dist{right:10px}
+.lcard .dist.far{background:var(--signal);color:var(--ink)}
+.lcard .body{padding:14px;display:grid;gap:10px;align-content:start}
+.lcard .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:flex-start}
+.lcard .top>div:first-child{min-width:min(100%,150px);flex:1}
+.lcard .top b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:22px;line-height:1;text-transform:uppercase;display:block;margin-top:4px}
+.lcard .price{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:24px;line-height:1;white-space:nowrap}
+.lcard .facts{font-size:13px;color:#D6D6D2}
+.lcard .dealer{font-size:13px;color:var(--dim)}
+.fit{display:flex;flex-wrap:wrap;gap:6px}
+.fit span{font-size:12px;padding:4px 8px;border:1px solid var(--line2)}
+.fit .ok{border-color:var(--ok);color:var(--ok)}
+.fit .q{color:var(--faint);border-style:dashed}
+.lcard .acts{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:4px}
+.lcard .acts .btn{width:100%;min-height:48px;font-size:11px;padding:0 14px;white-space:nowrap}
+.lcard .links{display:flex;gap:16px}
+.lcard .vin{font-size:9px}

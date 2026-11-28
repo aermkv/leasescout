@@ -52,6 +52,8 @@ Verification (removes the warning and the cap) needs a domain you own, verified 
 | `TOKEN_KEY` | 32 random bytes, base64: `openssl rand -base64 32` (losing it means users reconnect Gmail) |
 | `ADMIN_KEY` | another random string, for `/api/admin/send` |
 | `OPS_REPLY_TO` | the ops inbox from step 2 |
+| `MARKETCHECK_KEY` | optional: turns on live inventory in the car finder (`/find/`). Without it the finder shows labelled sample results |
+| `SEARCH_MAX_RADIUS` | optional: how far "outside your area" reaches. 100 on MarketCheck Free/Basic, 500 on Standard, 3000+ on Enterprise (nationwide) |
 
 ## 5. Test it
 

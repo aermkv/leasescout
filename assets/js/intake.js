@@ -1,6 +1,7 @@
 import { MAKES, PHOTOS, FEATURES, COLORS } from "./models.js";
 
 const KEY = "leasescout-intake-v2";
+const CONDITIONS = [["new", "New"], ["used", "Used or certified"], ["either", "Either"]];
 const STEPS = ["type", "cars", "specs", "area", "send"];
 const MAX_CARS = 5;
 const DRIVES = ["No preference", "AWD preferred", "AWD only", "FWD / RWD fine"];
@@ -12,9 +13,11 @@ const TONES = [
 ];
 
 const blank = () => ({
-  type: "lease", cars: [], months: "36", miles: "10,000", down: "$0", zip: "", radius: "25", timing: "Within a month",
+  type: "lease", condition: "new", cars: [], months: "36", miles: "10,000", down: "$0",
+  pay: "Dealer financing", term: "60", cashDown: "$5,000", trade: "No", tradeCar: "", custom: {},
+  zip: "", radius: "25", timing: "Within a month",
   name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
-  step: 0, submitted: null
+  step: 0, maxStep: 0, submitted: null
 });
 let S = load();
 let pick = { make: "", model: "", other: "" };
@@ -22,7 +25,7 @@ let error = "";
 let busy = false;
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) return Object.assign(blank(), d); } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
   return blank();
 }
 function save() {
@@ -43,11 +46,14 @@ function head(n, title, text) {
 }
 
 function vType() {
+  const buy = S.type === "buy";
   return head(1, "Leasing or buying?", "Nothing goes to a dealer until you confirm on the last step. About two minutes.") + `
-  <div class="choices" role="group" aria-label="Leasing or buying">
-    <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${S.type === "lease"}"><span class="mono">${S.type === "lease" ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">Fixed term, monthly payment. Hand it back or buy it out at the end.</span></span></button>
-    <button type="button" class="choice" disabled aria-disabled="true"><span class="mono">Coming soon</span><span><span class="t">Buy</span><br><span class="d">Cash or finance quotes on new cars.</span></span></button>
-  </div>`;
+  <div class="choices group" role="group" aria-label="Leasing or buying">
+    <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${!buy}"><span class="mono">${!buy ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">New cars. Fixed term and monthly payment. Hand it back or buy it out at the end.</span></span></button>
+    <button type="button" class="choice" data-act="type" data-v="buy" aria-pressed="${buy}"><span class="mono">${buy ? "Selected" : "Buy"}</span><span><span class="t">Buy</span><br><span class="d">New or used, cash or financed. Dealers quote the out-the-door price.</span></span></button>
+  </div>
+  ${buy ? `<fieldset class="group"><legend>New or used?</legend><div class="chips" role="radiogroup">${CONDITIONS.map(([v, l]) => `<button type="button" class="chip" role="radio" data-act="set" data-k="condition" data-v="${v}" aria-pressed="${S.condition === v}" aria-checked="${S.condition === v}">${l}</button>`).join("")}</div></fieldset>` : ""}
+  <p class="dim" style="font-size:14px">Looking for one specific car? <a class="link" href="/find/">Search dealer inventory nationwide →</a></p>`;
 }
 
 function vCars() {
@@ -57,12 +63,13 @@ function vCars() {
   const cards = S.cars.map((c) => {
     const p = photo(c);
     return `<article class="carcard">
-      <div class="ph">${p ? `<img src="${p.src}" alt="${esc(carName(c))}" loading="lazy">` : `<div class="mono-ph" aria-hidden="true">${esc(c.model === "Other" ? c.other : c.model)}</div>`}<span class="tag">${esc(c.make)}</span><button type="button" class="remove" data-act="rm" data-id="${c.id}" aria-label="Remove ${esc(carName(c))}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6"/></svg></button></div>
-      <div class="meta"><b>${esc(c.model === "Other" ? c.other : c.model)}</b></div>
+      <div class="ph">${c.img ? `<img src="${esc(c.img)}" alt="${esc(carName(c))}" loading="lazy" referrerpolicy="no-referrer">` : p ? `<img src="${p.src}" alt="${esc(carName(c))}" loading="lazy">` : `<div class="mono-ph" aria-hidden="true">${esc(c.model === "Other" ? c.other : c.model)}</div>`}<span class="tag">${esc(c.make)}</span><button type="button" class="remove" data-act="rm" data-id="${c.id}" aria-label="Remove ${esc(carName(c))}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6"/></svg></button></div>
+      <div class="meta"><b>${esc((c.year ? c.year + " " : "") + (c.model === "Other" ? c.other : c.model))}</b>${c.vin ? `<span class="mono faint">VIN …${esc(c.vin.slice(-6))}</span>` : ""}</div>
+      ${c.listing ? `<div class="mono faint" style="padding:0 12px 10px;font-size:11px;line-height:1.5">${esc([c.listing.price ? "$" + Number(c.listing.price).toLocaleString() : "", c.listing.dealer, c.listing.city].filter(Boolean).join(" · "))}</div>` : ""}
       ${p ? `<span class="credit">Photo: ${esc(p.credit)}, CC BY-SA 4.0, edited</span>` : ""}
     </article>`;
   }).join("");
-  return head(2, "Which cars are you weighing?", "Up to five, any makes. Every dealer quotes the same terms, so they line up side by side.") + `
+  return head(2, "Which cars are you weighing?", S.type === "buy" ? "Up to five, any makes. Every dealer quotes an out-the-door price, so they line up side by side." : "Up to five, any makes. Every dealer quotes the same terms, so they line up side by side.") + `
   <div class="adder" ${full ? 'aria-disabled="true"' : ""}>
     <div class="field"><label for="make">Make</label>
       <select id="make" data-pick="make" ${full ? "disabled" : ""}><option value="">Choose a make</option>${makes.map((m) => `<option ${m === pick.make ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
@@ -88,6 +95,10 @@ function vSpecs() {
             <div class="field"><label for="trim-${c.id}">Trim <small>optional</small></label><input id="trim-${c.id}" type="text" data-car="${c.id}" data-k="trim" value="${esc(c.trim)}" placeholder="e.g. Premium, Sport Touring" autocomplete="off"></div>
             <div class="field"><label for="drive-${c.id}">Drivetrain</label><select id="drive-${c.id}" data-car="${c.id}" data-k="drive">${DRIVES.map((d) => `<option ${d === c.drive ? "selected" : ""}>${d}</option>`).join("")}</select></div>
           </div>
+          ${usedOk() && !c.vin ? `<div class="row2">
+            <div class="field"><label for="ymin-${c.id}">Model years</label><select id="ymin-${c.id}" data-car="${c.id}" data-k="yearMin">${YEARS.map((y) => `<option value="${y}" ${String(y) === String(c.yearMin || "") ? "selected" : ""}>${y === "" ? "Any year" : y + " or newer"}</option>`).join("")}</select></div>
+            <div class="field"><label for="mm-${c.id}">Odometer</label><select id="mm-${c.id}" data-car="${c.id}" data-k="maxMiles">${ODO.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.maxMiles || "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+          </div>` : ""}
           <fieldset class="group" style="margin:0"><legend>Must-haves</legend><div class="chips">
             ${FEATURES.map((f) => `<button type="button" class="chip" data-act="feat" data-id="${c.id}" data-v="${esc(f)}" aria-pressed="${c.feats.includes(f)}">${c.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
           </div></fieldset>
@@ -99,29 +110,69 @@ function vSpecs() {
     }).join("");
 }
 
+const NOW = new Date().getFullYear() + 1;
+const YEARS = ["", ...Array.from({ length: 12 }, (_, i) => NOW - i)];
+const ODO = [["", "Any mileage"], ["15000", "Under 15,000 mi"], ["30000", "Under 30,000 mi"], ["50000", "Under 50,000 mi"], ["75000", "Under 75,000 mi"]];
+const usedOk = () => S.type === "buy" && S.condition !== "new";
+
 function seg(name, opts, val, suffix) {
   return `<div class="chips" role="radiogroup">${opts.map((o) => `<button type="button" class="chip mono" role="radio" data-act="set" data-k="${name}" data-v="${esc(o)}" aria-pressed="${o === val}" aria-checked="${o === val}">${esc(o)}${suffix || ""}</button>`).join("")}</div>`;
 }
+// Chips plus an "Other" chip that reveals a typed value.
+const FMT = {
+  months: { re: /^\d{1,2}$/, ph: "e.g. 30", unit: "months", clean: (v) => v.replace(/\D/g, "").slice(0, 2) },
+  term: { re: /^\d{1,2}$/, ph: "e.g. 66", unit: "months", clean: (v) => v.replace(/\D/g, "").slice(0, 2) },
+  miles: { ph: "e.g. 9,000", unit: "miles a year", clean: (v) => { const n = v.replace(/\D/g, "").slice(0, 6); return n ? Number(n).toLocaleString("en-US") : ""; } },
+  down: { ph: "e.g. $3,500", unit: "due at signing", clean: money },
+  cashDown: { ph: "e.g. $8,000", unit: "down", clean: money }
+};
+function money(v) { const n = v.replace(/\D/g, "").slice(0, 7); return n ? "$" + Number(n).toLocaleString("en-US") : ""; }
+function segx(k, opts, suffix) {
+  const other = S.custom[k] || (S[k] && !opts.includes(S[k]));
+  const f = FMT[k];
+  return `<div class="chips" role="radiogroup">${opts.map((o) => `<button type="button" class="chip mono" role="radio" data-act="pick" data-k="${k}" data-v="${esc(o)}" aria-pressed="${!other && o === S[k]}" aria-checked="${!other && o === S[k]}">${esc(o)}${suffix || ""}</button>`).join("")}<button type="button" class="chip mono" role="radio" data-act="other" data-k="${k}" aria-pressed="${!!other}" aria-checked="${!!other}">Other</button></div>
+  ${other ? `<div class="field other"><input type="text" inputmode="numeric" id="x-${k}" data-k="${k}" data-fmt="${k}" value="${esc(S[k])}" placeholder="${f.ph}" aria-label="${f.unit}" autocomplete="off"><span class="mono faint">${f.unit}</span></div>` : ""}`;
+}
 function vArea() {
-  return head(4, "Terms & area", "Every dealer is asked for these exact terms, so the numbers compare like for like.") + `
-  <fieldset class="group"><legend>Lease length (months)</legend>${seg("months", ["24", "36", "39", "48"], S.months)}</fieldset>
-  <fieldset class="group"><legend>Miles per year</legend>${seg("miles", ["7,500", "10,000", "12,000", "15,000"], S.miles)}</fieldset>
-  <fieldset class="group"><legend>Cash due at signing</legend>${seg("down", ["$0", "Up to $2,000", "Flexible"], S.down)}</fieldset>
+  const buy = S.type === "buy";
+  const terms = buy ? `
+  <fieldset class="group"><legend>How will you pay?</legend>${seg("pay", ["Cash", "Dealer financing", "My own loan"], S.pay)}</fieldset>
+  ${S.pay === "Dealer financing" ? `<fieldset class="group"><legend>Loan length (months)</legend>${segx("term", ["36", "48", "60", "72"])}</fieldset>` : ""}
+  ${S.pay !== "Cash" ? `<fieldset class="group"><legend>Down payment</legend>${segx("cashDown", ["$0", "$2,500", "$5,000", "$10,000"])}</fieldset>` : ""}
+  <fieldset class="group"><legend>Trading a car in?</legend>${seg("trade", ["No", "Yes"], S.trade)}
+    ${S.trade === "Yes" ? `<div class="field"><label for="tradeCar">Year, make, model and miles <small>optional</small></label><input id="tradeCar" type="text" data-k="tradeCar" value="${esc(S.tradeCar)}" placeholder="e.g. 2019 Honda Accord, 62,000 mi" autocomplete="off"></div>` : ""}</fieldset>` : `
+  <fieldset class="group"><legend>Lease length (months)</legend>${segx("months", ["24", "36", "39", "48"])}</fieldset>
+  <fieldset class="group"><legend>Miles per year</legend>${segx("miles", ["7,500", "10,000", "12,000", "15,000"])}</fieldset>
+  <fieldset class="group"><legend>Cash due at signing</legend>${segx("down", ["$0", "$2,000", "$5,000"])}</fieldset>`;
+  return head(4, buy ? "Payment & area" : "Terms & area", buy ? "Dealers quote the out-the-door price: car, fees and tax, so the numbers compare like for like." : "Every dealer is asked for these exact terms, so the numbers compare like for like. Tap Other to type your own.") + terms + `
   <div class="field group" style="max-width:260px"><label for="zip">ZIP code</label><input id="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" data-k="zip" value="${esc(S.zip)}" placeholder="33141"></div>
-  <fieldset class="group"><legend>How far would you drive to pick it up?</legend>${seg("radius", ["15", "25", "50", "75"], S.radius, " mi")}</fieldset>
+  <fieldset class="group"><legend>How far would you drive to pick it up?</legend>${seg("radius", ["15", "25", "50", "75", "150"], S.radius, " mi")}</fieldset>
   ${/^\d{5}$/.test(S.zip) && !/^3[34]\d{3}$/.test(S.zip) ? `<p class="note" style="margin-bottom:24px">The pilot runs in South Florida. You can still send your request and we'll let you know when your area opens.</p>` : ""}
   <div class="field group" style="max-width:360px"><label for="timing">When do you need the car?</label><select id="timing" data-k="timing">${["As soon as possible", "Within a month", "In 1 to 3 months", "Just exploring"].map((t) => `<option ${t === S.timing ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
 }
 
+function termsLine() {
+  if (S.type !== "buy") return `${S.months || "?"} mo · ${S.miles || "?"} mi/yr · ${S.down || "?"} at signing`;
+  const pay = S.pay === "Dealer financing" ? `Financing ${S.term || "?"} mo, ${S.cashDown || "?"} down` : S.pay === "My own loan" ? `Own loan, ${S.cashDown || "?"} down` : "Cash";
+  return [CONDITIONS.find((c) => c[0] === S.condition)[1], pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
+}
 function previewText() {
   const c = S.cars[0];
-  const car = c ? carName(c) + (c.trim ? " " + c.trim : "") : "UX 300h Premium";
+  const car = c ? (c.year ? c.year + " " : "") + carName(c) + (c.trim ? " " + c.trim : "") : "UX 300h Premium";
+  const stock = c && c.vin ? ` (VIN ${c.vin})` : "";
   const n = firstName();
-  const terms = `${S.months}-month, ${S.miles}-mile`;
   const t = S.tone === "vary" ? "friendly" : S.tone;
-  if (t === "brief") return `Hi Andres,\nBest ${S.months} / ${S.miles.replace(",000", "k")} lease on a ${car}, ${S.down} due at signing? Itemized in the email, please.\n${n}`;
-  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on a ${car}: ${S.months} months, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
-  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing? Itemized would be great.\nThanks,\n${n}`;
+  if (S.type === "buy") {
+    const how = S.pay === "Cash" ? "paying cash" : S.pay === "My own loan" ? "with my own financing" : `financing over ${S.term} months with ${S.cashDown} down`;
+    const tr = S.trade === "Yes" ? " I also have a trade-in" + (S.tradeCar ? ": " + S.tradeCar : "") + "." : "";
+    if (t === "brief") return `Hi Andres,\nBest out-the-door price on the ${car}${stock}, ${how}? Itemized, please.${tr}\n${n}`;
+    if (t === "business") return `Hi Andres,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
+    return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
+  }
+  const terms = `${S.months}-month, ${S.miles}-mile`;
+  if (t === "brief") return `Hi Andres,\nBest ${S.months} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing? Itemized in the email, please.\n${n}`;
+  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on the ${car}${stock}: ${S.months} months, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
+  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing? Itemized would be great.\nThanks,\n${n}`;
 }
 
 function vSend() {
@@ -152,7 +203,7 @@ function vSend() {
     <span class="sig">Sent with help from Lease Scout, my buying assistant. I'm copied on this thread.</span>
   </div>
   <div class="group" style="gap:14px">
-    <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written lease quotes from dealers in my name.</span></label>
+    <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>The pilot is free. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
   </div>`;
@@ -182,23 +233,42 @@ function vDone() {
 }
 
 // ---------- summary ----------
-function vSummary() {
-  const rows = [
-    ["Type", "Lease"],
-    ["Cars", S.cars.length ? S.cars.map((c) => carName(c) + (c.trim ? " " + c.trim : "")).join(", ") : "—"],
-    ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—"],
-    ["Terms", `${S.months} mo · ${S.miles} mi/yr · ${S.down} down`],
-    ["Area", S.zip ? `${S.zip} · within ${S.radius} mi` : "—"],
-    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Lease Scout, you copied"],
-    ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label]
+function summaryRows() {
+  return [
+    ["Type", S.type === "buy" ? "Buy" : "Lease", 0],
+    ["Cars", S.cars.length ? S.cars.map((c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim ? " " + c.trim : "")).join(", ") : "—", 1],
+    ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—", 2],
+    [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
+    ["Area", S.zip ? `${S.zip} · within ${S.radius} mi` : "—", 3],
+    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Lease Scout, you copied", 4],
+    ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];
-  return `<h2>Your request</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+}
+const editBtn = (i) => !S.submitted && i !== S.step && i <= S.maxStep ? `<button type="button" class="edit" data-act="goto" data-v="${i}">Edit</button>` : "";
+function vSummary() {
+  return `<h2>Your request</h2><dl>${summaryRows().map(([k, v, i]) => `<div><dt>${k}${editBtn(i)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+}
+function vMini() {
+  if (S.submitted || (S.step === 0 && !S.maxStep)) return "";
+  return `<details class="mini"><summary><span class="mono">Your request</span><span class="dim">${esc(S.cars.length ? S.cars.length + " car" + (S.cars.length > 1 ? "s" : "") + " · " : "")}${esc(termsLine())}</span></summary>
+    <dl>${summaryRows().map(([k, v, i]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd>${editBtn(i)}</div>`).join("")}</dl></details>`;
 }
 
 // ---------- validation ----------
 function check(step) {
   if (step === "cars" && !S.cars.length) return "Add at least one car.";
-  if (step === "area" && !/^\d{5}$/.test(S.zip)) return "Enter a five-digit ZIP code.";
+  if (step === "area") {
+    const n = (v) => parseInt(String(v).replace(/\D/g, ""), 10);
+    if (S.type === "buy") {
+      if (S.pay === "Dealer financing" && !(n(S.term) >= 12 && n(S.term) <= 96)) return "Loan length should be between 12 and 96 months.";
+      if (S.pay !== "Cash" && !S.cashDown) return "Add a down payment, even if it's $0.";
+    } else {
+      if (!(n(S.months) >= 12 && n(S.months) <= 60)) return "Lease length should be between 12 and 60 months.";
+      if (!(n(S.miles) >= 5000 && n(S.miles) <= 30000)) return "Miles per year should be between 5,000 and 30,000.";
+      if (!S.down) return "Add the cash due at signing, even if it's $0.";
+    }
+    if (!/^\d{5}$/.test(S.zip)) return "Enter a five-digit ZIP code.";
+  }
   if (step === "send") {
     if (!S.name.trim()) return "Add your name.";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return "Enter a valid email address.";
@@ -210,16 +280,18 @@ function check(step) {
 
 // ---------- render ----------
 function render(focus) {
+  const miniOpen = !!(document.querySelector(".mini") || {}).open;
   const done = !!S.submitted;
   const stepName = done ? "done" : STEPS[S.step];
   $("#progress").innerHTML = STEPS.map((_, i) => `<i class="${done || i <= S.step ? "on" : ""}"></i>`).join("");
   const views = { type: vType, cars: vCars, specs: vSpecs, area: vArea, send: vSend, done: vDone };
-  $("#app").innerHTML = views[stepName]() + `<p class="err" role="alert">${esc(error)}</p>`;
+  $("#app").innerHTML = vMini() + views[stepName]() + `<p class="err" role="alert">${esc(error)}</p>`;
   $("#summary").innerHTML = vSummary();
+  if (miniOpen && !focus) { const m = document.querySelector(".mini"); if (m) m.open = true; }
   const last = S.step === STEPS.length - 1;
   $("#navbar").style.display = done ? "none" : "";
   $("#navbar").innerHTML = `${S.step > 0 ? `<button type="button" class="link" data-act="back">← Back</button>` : `<a class="link" href="/">← Home</a>`}
-    <button type="button" class="btn" data-act="next" ${busy ? "disabled" : ""}>${busy ? "Sending…" : last ? "Send request" : ["Choose cars", "Features & colors", "Terms & area", "Last step"][S.step]} <span aria-hidden="true">→</span></button>`;
+    <button type="button" class="btn" data-act="next" ${busy ? "disabled" : ""}>${busy ? "Sending…" : last ? "Send request" : ["Choose cars", "Features & colors", S.type === "buy" ? "Payment & area" : "Terms & area", "Last step"][S.step]} <span aria-hidden="true">→</span></button>`;
   if (focus) { const t = $("#step-title"); if (t) { t.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
 }
 
@@ -229,6 +301,7 @@ function go(delta) {
   error = "";
   if (delta > 0 && S.step === STEPS.length - 1) return submit();
   S.step = Math.max(0, Math.min(STEPS.length - 1, S.step + delta));
+  S.maxStep = Math.max(S.maxStep || 0, S.step);
   save(); render(true);
 }
 
@@ -254,6 +327,9 @@ app.addEventListener("click", (e) => {
   if (a === "next") return go(1);
   if (a === "back") return go(-1);
   if (a === "type") { S.type = v; }
+  else if (a === "goto") { const i = +v; if (i < S.step || i <= S.maxStep) { if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); render(true); return; } } } error = ""; S.step = i; save(); render(true); return; } }
+  else if (a === "pick") { S[b.dataset.k] = v; S.custom[b.dataset.k] = false; error = ""; }
+  else if (a === "other") { if (!S.custom[b.dataset.k]) { S.custom[b.dataset.k] = true; S[b.dataset.k] = ""; } save(); render(); const x = $("#x-" + b.dataset.k); if (x) x.focus(); return; }
   else if (a === "set") {
     S[b.dataset.k] = v;
     if (b.dataset.k === "sender" && S.submitted && S.submitted.token) {
@@ -289,13 +365,30 @@ app.addEventListener("input", (e) => {
     if (error) { error = ""; const er = document.querySelector(".err"); if (er) er.textContent = ""; }
     if (t.type === "checkbox") S[t.dataset.k] = t.checked;
     else if (t.dataset.k === "zip") { t.value = t.value.replace(/\D/g, "").slice(0, 5); S.zip = t.value; }
+    else if (t.dataset.fmt) { const v = FMT[t.dataset.fmt].clean(t.value); if (v !== t.value) { t.value = v; t.setSelectionRange(v.length, v.length); } S[t.dataset.k] = v; }
     else S[t.dataset.k] = t.value;
     save(); $("#summary").innerHTML = vSummary();
+    const mini = document.querySelector(".mini summary .dim"); if (mini) mini.textContent = (S.cars.length ? S.cars.length + " car" + (S.cars.length > 1 ? "s" : "") + " · " : "") + termsLine();
     if (t.dataset.k === "name") { const p = document.querySelector(".preview p"); if (p) p.textContent = previewText(); }
     if (t.dataset.k === "zip" && t.value.length === 5) { const sel = t.selectionStart; render(); const z = $("#zip"); if (z) { z.focus(); z.setSelectionRange(sel, sel); } }
   }
 });
-app.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=email],input[type=tel]")) { e.preventDefault(); if (e.target.id === "other") $("[data-act=add]").click(); else go(1); } });
+app.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=email],input[type=tel]") && !e.target.closest(".mini")) { e.preventDefault(); if (e.target.id === "other") $("[data-act=add]").click(); else go(1); } });
+
+// A car picked in the finder (/find/) arrives here with its VIN.
+try {
+  const h = JSON.parse(localStorage.getItem("leasescout-handoff") || "null");
+  if (h && h.make && !S.submitted) {
+    localStorage.removeItem("leasescout-handoff");
+    if (!S.cars.some((c) => c.vin && c.vin === h.vin)) {
+      if (S.cars.length >= MAX_CARS) S.cars.pop();
+      S.cars.push({ id: uid(), make: h.make, model: h.model, other: "", trim: h.trim || "", year: h.year || "", vin: h.vin || "", img: h.img || "",
+        listing: { price: h.price || "", dealer: h.dealer || "", city: h.city || "", url: h.url || "", dist: h.dist || "" }, drive: "No preference", feats: h.feats || [], out: h.out || [] });
+    }
+    if (h.condition && h.condition !== "new") { S.type = "buy"; S.condition = "used"; }
+    S.step = 1; S.maxStep = Math.max(S.maxStep || 0, 1); save();
+  }
+} catch (e) {}
 
 // Returning from Google: ?google=connected|error keeps the done screen.
 if (new URLSearchParams(location.search).get("google") && S.submitted) { S.sender = "gmail"; }
