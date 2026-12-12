@@ -24,7 +24,8 @@ export async function readJson(req, limit = 64 * 1024) {
 
 // Supabase REST (PostgREST) with the service-role key. Tables are locked down by RLS; only this server writes.
 export async function db(path, { method = "GET", body, prefer } = {}) {
-  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, {
+  const base = env("SUPABASE_URL").replace(/\/+$/, "").replace(/\/rest\/v1$/, ""); // tolerate a pasted API URL
+  const r = await fetch(`${base}/rest/v1/${path}`, {
     method,
     headers: {
       apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
