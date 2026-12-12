@@ -70,6 +70,20 @@ alter table gmail_grants enable row level security;
 alter table dealer_threads enable row level security;
 alter table sent_messages enable row level security;
 
+-- Added Dec 12: car finder "find my exact car" requests (beta, handled by the operator)
+create table if not exists spec_requests (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  status text not null default 'new',            -- new · searching · sent · closed
+  name text not null, email text not null,
+  condition text not null default 'either', make text not null, model text not null, trim text,
+  year_min int, year_max int, max_price int, max_miles int,
+  must jsonb not null default '[]', colors_out jsonb not null default '[]', details text,
+  zip text not null, radius text, wants_quote boolean not null default false,
+  results jsonb, notes text, source text, user_agent text
+);
+alter table spec_requests enable row level security;
+
 -- Server access (works whether or not "auto-grant API access" was on)
 grant all on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;

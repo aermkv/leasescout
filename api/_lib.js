@@ -74,3 +74,9 @@ export function handle(fn) {
     catch (e) { send(res, e.status || 500, { error: e.status && e.status < 500 ? e.message : "Something went wrong on our side." }); if (!e.status || e.status >= 500) console.error(e); }
   };
 }
+
+// Operator check for /api/admin/* (x-admin-key header, constant-time compare).
+export function isAdmin(req) {
+  const k = Buffer.from(String(req.headers["x-admin-key"] || "")), want = Buffer.from(env("ADMIN_KEY"));
+  return k.length === want.length && crypto.timingSafeEqual(k, want);
+}

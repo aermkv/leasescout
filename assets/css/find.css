@@ -60,3 +60,11 @@
 .lcard .acts .btn{width:100%;min-height:48px;font-size:11px;padding:0 14px;white-space:nowrap}
 .lcard .links{display:flex;gap:16px}
 .lcard .vin{font-size:9px}
+/* beta request flow */
+.beta{color:var(--signal);font-size:11px;letter-spacing:.14em;text-transform:uppercase;justify-self:start}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.f-body textarea{width:100%;min-height:96px;padding:14px;background:var(--raise);border:1px solid var(--line2);color:var(--paper);font:inherit;font-size:16px;line-height:1.45;resize:vertical}
+.f-body textarea:focus{outline:2px solid var(--signal);outline-offset:-1px}
+.sent{display:grid;gap:18px;max-width:640px}
+.sent .btn{justify-self:start}
+@media (min-width:1000px){.filters[hidden]{display:none}.find:has(.filters[hidden]){grid-template-columns:minmax(0,1fr)}}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Operator — Lease Scout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/intake.css">
+<style>
+main{padding:24px var(--pad) 80px;max-width:1200px}
+.tabs{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+.tabs .chip{min-height:40px}
+.req{border:1px solid var(--line2);background:var(--raise);margin-bottom:10px}
+.req>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:center;padding:14px}
+.req>summary::-webkit-details-marker{display:none}
+.req .who{display:grid;gap:3px;min-width:0}
+.req .who b{font-size:15px}
+.req .who span{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:4px 8px;border:1px solid var(--line2);justify-self:start}
+.st.new{border-color:var(--signal);color:var(--signal)}
+.body{padding:0 14px 16px;display:grid;gap:14px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;font-size:13px}
+.kv dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding-top:2px}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+textarea{width:100%;min-height:90px;padding:12px;background:var(--ink);border:1px solid var(--line2);color:var(--paper);font:inherit;font-size:14px}
+select{min-height:40px;width:auto;min-width:180px}
+.login{max-width:420px;display:grid;gap:14px;margin-top:40px}
+.empty{color:var(--dim);padding:24px 0}
+@media (max-width:640px){.req>summary{grid-template-columns:1fr auto}.req>summary .when{display:none}.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="bar"><a class="brand" href="/">Lease Scout</a><span class="mono faint">Operator</span></header>
+<main id="app"></main>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const when = (d) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const STATUS = { requests: ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"], spec_requests: ["new", "searching", "sent", "closed"] };
+let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "";
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "x-admin-key": key, "content-type": "application/json", ...(opts.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status });
+  return j;
+}
+async function load() {
+  try { data = await api("/api/admin/list"); msg = ""; }
+  catch (e) { if (e.status === 401) { key = ""; sessionStorage.removeItem("ls-admin"); msg = "That key didn't work."; } else msg = "Couldn't load: " + e.message; }
+  render();
+}
+const kv = (rows) => `<dl class="kv">${rows.filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("")}</dl>`;
+const carLine = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ") + (c.vin ? ` · VIN ${c.vin}` : "") + (c.feats && c.feats.length ? ` · must: ${c.feats.join(", ")}` : "") + (c.out && c.out.length ? ` · no ${c.out.join("/")}` : "");
+
+function quoteCard(q) {
+  const d = q.deal || {};
+  const terms = q.deal_type === "buy" ? [d.condition, d.pay, d.term_months && d.term_months + " mo", d.down && d.down + " down", d.trade_in && "trade-in: " + (d.trade_car || "yes")].filter(Boolean).join(" · ")
+    : `${q.months} mo · ${q.miles} mi/yr · ${q.due_at_signing} at signing`;
+  return card("requests", q, `${q.deal_type === "buy" ? "Buy" : "Lease"} · ${(q.cars || []).map((c) => c.model === "Other" ? c.other : c.model).join(", ")}`, kv([
+    ["Email", q.email], ["Phone", q.phone], ["Updates by", q.updates_by], ["Terms", terms],
+    ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
+    ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Lease Scout inbox, user cc'd"],
+    ["Voice", q.tone], ["Cars", (q.cars || []).map(carLine).join("\n")], ["Request id", q.id]]));
+}
+function specCard(s) {
+  return card("spec_requests", s, `Finder · ${[s.make, s.model, s.trim].filter(Boolean).join(" ")}`, kv([
+    ["Email", s.email], ["Condition", s.condition], ["Years", s.year_min || s.year_max ? `${s.year_min || "any"}–${s.year_max || "any"}` : ""],
+    ["Max price", s.max_price ? "$" + s.max_price.toLocaleString() : ""], ["Max miles", s.max_miles ? s.max_miles.toLocaleString() : ""],
+    ["Must-haves", s.must], ["Not these colors", s.colors_out], ["Details", s.details], ["Area", `${s.zip} · ${s.radius === "Anywhere" ? "anywhere" : s.radius + " mi"}`],
+    ["Wants quotes", s.wants_quote ? "Yes" : "No"], ["Request id", s.id]]));
+}
+function card(table, r, title, details) {
+  return `<details class="req" data-id="${r.id}" data-table="${table}"><summary>
+    <span class="st ${r.status}">${esc(r.status)}</span>
+    <span class="who"><b>${esc(r.name)} · ${esc(title)}</b><span>${esc(r.email)} · ${esc(r.zip)}</span></span>
+    <span class="mono faint when">${when(r.created_at)}</span></summary>
+    <div class="body">${details}
+      <div class="row"><select data-f="status">${STATUS[table].map((s) => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="btn ghost" data-act="save" style="min-height:40px">Save</button><span class="mono faint saved"></span></div>
+      <textarea data-f="notes" placeholder="Notes: dealers contacted, quotes, next step">${esc(r.notes || "")}</textarea></div></details>`;
+}
+function render() {
+  const app = $("#app");
+  if (!key) { app.innerHTML = `<form class="login"><h1 class="h2">Operator</h1><div class="field"><label for="k">Admin key</label><input id="k" type="password" autocomplete="current-password"></div><p class="err">${esc(msg)}</p><button class="btn">Open</button></form>`; return; }
+  if (!data) { app.innerHTML = `<p class="mono faint">${esc(msg || "Loading…")}</p>`; return; }
+  const list = tab === "quotes" ? data.quotes : data.specs;
+  const fresh = (l) => l.filter((x) => x.status === "new").length;
+  app.innerHTML = `<div class="tabs"><button class="chip" data-tab="quotes" aria-pressed="${tab === "quotes"}">Quote requests · ${data.quotes.length}${fresh(data.quotes) ? ` (${fresh(data.quotes)} new)` : ""}</button>
+    <button class="chip" data-tab="specs" aria-pressed="${tab === "specs"}">Finder requests · ${data.specs.length}${fresh(data.specs) ? ` (${fresh(data.specs)} new)` : ""}</button>
+    <button class="chip" data-act="reload">Refresh</button></div>
+    ${list.length ? list.map(tab === "quotes" ? quoteCard : specCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
+}
+document.addEventListener("submit", (e) => { e.preventDefault(); key = $("#k").value.trim(); sessionStorage.setItem("ls-admin", key); data = null; render(); load(); });
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.tab) { tab = t.dataset.tab; render(); }
+  else if (t.dataset.act === "reload") { load(); }
+  else if (t.dataset.act === "save") {
+    const box = t.closest(".req"), out = box.querySelector(".saved");
+    try {
+      const j = await api("/api/admin/update", { method: "POST", body: JSON.stringify({ table: box.dataset.table, id: box.dataset.id, status: box.querySelector("[data-f=status]").value, notes: box.querySelector("[data-f=notes]").value }) });
+      const l = box.dataset.table === "requests" ? data.quotes : data.specs; const i = l.findIndex((x) => x.id === j.row.id); if (i >= 0) l[i] = { ...l[i], ...j.row };
+      out.textContent = "Saved"; box.querySelector(".st").textContent = j.row.status; box.querySelector(".st").className = "st " + j.row.status;
+    } catch (err) { out.textContent = "Didn't save: " + err.message; }
+  }
+});
+render(); if (key) load();
+</script>
+</body>
+</html>
