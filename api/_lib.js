@@ -78,6 +78,7 @@ export function handle(fn) {
 
 // Operator check for /api/admin/* (x-admin-key header, constant-time compare).
 export function isAdmin(req) {
-  const k = Buffer.from(String(req.headers["x-admin-key"] || "")), want = Buffer.from(env("ADMIN_KEY"));
+  if (!process.env.ADMIN_KEY) return false;
+  const k = Buffer.from(String(req.headers["x-admin-key"] || "")), want = Buffer.from(process.env.ADMIN_KEY);
   return k.length === want.length && crypto.timingSafeEqual(k, want);
 }
