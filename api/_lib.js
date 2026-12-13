@@ -29,7 +29,8 @@ export async function db(path, { method = "GET", body, prefer } = {}) {
     method,
     headers: {
       apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
-      authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`,
+      // New sb_secret_ keys aren't JWTs and go on apikey only; legacy service_role JWTs also need the bearer header.
+      ...(env("SUPABASE_SERVICE_ROLE_KEY").startsWith("eyJ") ? { authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}` } : {}),
       "content-type": "application/json",
       ...(prefer ? { prefer } : {})
     },
