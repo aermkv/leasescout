@@ -25,7 +25,7 @@ export default handle(async (req, res) => {
   const tok = await t.json();
   if (!t.ok) {
     if (tok.error === "invalid_grant") await db(`gmail_grants?request_id=eq.${encodeURIComponent(b.requestId)}`, { method: "PATCH", body: { revoked: true } });
-    return send(res, 409, { error: `Gmail access is no longer valid (${tok.error}). Ask the user to reconnect, or send from the Lease Scout inbox.` });
+    return send(res, 409, { error: `Gmail access is no longer valid (${tok.error}). Ask the user to reconnect, or send from the Spec Scout inbox.` });
   }
 
   const from = `${encWord(clean(reqRow.name))} <${grant.google_email}>`;

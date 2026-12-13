@@ -1,4 +1,4 @@
-/* Lease Scout — shared styles. Mobile first; tokens mirror the Figma-ready canvas. */
+/* Spec Scout — shared styles. Mobile first; tokens mirror the Figma-ready canvas. */
 :root{
   --ink:#0C0D0E; --raise:#16181A; --paper:#EDEDEA; --dim:#B5B5B0; --faint:#8E8E89; --line:rgba(237,237,234,.16); --line2:rgba(237,237,234,.3);
   --signal:#FF8A3D; --ok:#7CD39A; --err:#FF8A7A;

@@ -1,4 +1,4 @@
-# Lease Scout — going live
+# Spec Scout — going live
 
 About 30 minutes, mostly copying keys between dashboards. Everything is on free tiers.
 
@@ -23,13 +23,13 @@ About 30 minutes, mostly copying keys between dashboards. Everything is on free 
 
 ## 2. Ops inbox
 
-Create a Gmail account for the service, e.g. `leasescout.requests@gmail.com`. It sends the "Lease Scout sends it" emails and receives dealer replies for Gmail-beta users.
+Create a Gmail account for the service, e.g. `leasescout.requests@gmail.com`. It sends the "Spec Scout sends it" emails and receives dealer replies for Gmail-beta users.
 
 ## 3. Google Cloud (Gmail one-click)
 
-1. console.cloud.google.com → New project "Lease Scout".
+1. console.cloud.google.com → New project "Spec Scout".
 2. APIs & Services → Library → **Gmail API** → Enable.
-3. Google Auth Platform → Branding: app name "Lease Scout", support email, and the privacy link `https://<your-site>/privacy`.
+3. Google Auth Platform → Branding: app name "Spec Scout", support email, and the privacy link `https://<your-site>/privacy`.
 4. Audience: **External**, then **Publish app** (In production). While unverified, users see Google's "unverified app" notice and the app is capped at 100 users in total. That's fine for the beta. (Testing mode instead makes you add every user by hand, and their access expires after 7 days.)
 5. Data access → Add scopes: `openid`, `.../auth/userinfo.email`, `https://www.googleapis.com/auth/gmail.send`.
 6. Clients → Create client → **Web application**. Authorized redirect URI: `https://<your-site>/api/google/callback` (add `http://localhost:3000/api/google/callback` too, for local testing). Copy the **Client ID** and **Client secret**.
@@ -58,20 +58,20 @@ Verification (removes the warning and the cap) needs a domain you own, verified 
 ## 5. Test it
 
 1. Open the site on your phone → Start a search → fill it in → choose **Send from my Gmail** → Send request.
-2. Tap **Continue with Google**. On the notice: Advanced → Go to Lease Scout → Allow.
+2. Tap **Continue with Google**. On the notice: Advanced → Go to Spec Scout → Allow.
 3. Supabase → Table Editor: `requests` has your row; `gmail_grants` has an encrypted token.
 4. Send yourself a test dealer email:
 
 ```bash
 curl -X POST https://<your-site>/api/admin/send \
   -H "x-admin-key: $ADMIN_KEY" -H "content-type: application/json" \
-  -d '{"requestId":"<id from requests>","to":"you@example.com","subject":"Test","text":"Hi — test from Lease Scout."}'
+  -d '{"requestId":"<id from requests>","to":"you@example.com","subject":"Test","text":"Hi — test from Spec Scout."}'
 ```
 
 It arrives from your Gmail, cc's the user's email, and replies go to the ops inbox.
 
 ## How dealer emails work
 
-- **Lease Scout sends it (default):** sent from the ops inbox in the user's name, user cc'd.
+- **Spec Scout sends it (default):** sent from the ops inbox in the user's name, user cc'd.
 - **Gmail beta:** sent from the user's own address via `/api/admin/send`; `Reply-To` is the ops inbox so replies reach you; user cc'd. The app never reads the user's inbox.
 - Each dealer conversation gets one voice (brief, friendly, businesslike) at random, logged in `dealer_threads` with reply and quote outcomes, so you can compare voices and senders by dealer.

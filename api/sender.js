@@ -1,4 +1,4 @@
-// POST /api/sender — lets a user switch between Lease Scout sending and Gmail after submitting.
+// POST /api/sender — lets a user switch between Spec Scout sending and Gmail after submitting.
 import { handle, send, readJson, db, verify, sign, siteUrl } from "./_lib.js";
 
 export default handle(async (req, res) => {

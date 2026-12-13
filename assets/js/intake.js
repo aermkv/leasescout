@@ -177,7 +177,7 @@ function previewText() {
 function vSend() {
   const tone = TONES.find((t) => t.id === S.tone) || TONES[0];
   const senderCards = [
-    { id: "scout", tag: "Recommended", title: "Lease Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
+    { id: "scout", tag: "Recommended", title: "Spec Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
     { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied." }
   ];
   return head(5, "Hand it off", "You hear from us once there are quotes worth comparing, not once per dealer.") + `
@@ -199,12 +199,12 @@ function vSend() {
   <div class="preview group" aria-label="Preview of a dealer email">
     <div class="mono faint" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><span>Preview · what a dealer sees</span><span>From: ${esc(S.name || "you")} · Cc: you</span></div>
     <p>${esc(previewText())}</p>
-    <span class="sig">Sent with help from Lease Scout, my buying assistant. I'm copied on this thread.</span>
+    <span class="sig">Sent with help from Spec Scout, my buying assistant. I'm copied on this thread.</span>
   </div>
   <div class="group" style="gap:14px">
     <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
-    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Lease Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
+    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Spec Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
   </div>`;
 }
 
@@ -215,10 +215,10 @@ function vDone() {
   let gmail = "";
   if (S.sender === "gmail") {
     if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Dealer emails will go out from your address, and replies will come to us with you copied.</p>`;
-    else gmail = `<div class="preview" style="gap:14px"><b>One more step: connect Gmail</b><p class="dim" style="white-space:normal">Google will ask to let Lease Scout <b>send email on your behalf</b>. We can't read your inbox. While we're in beta, Google shows an "unverified app" notice first: tap <b>Advanced</b>, then <b>Go to Lease Scout</b>.</p>
-      ${g === "error" ? `<p class="err">That didn't go through. Try again, or switch to having Lease Scout send it.</p>` : ""}
+    else gmail = `<div class="preview" style="gap:14px"><b>One more step: connect Gmail</b><p class="dim" style="white-space:normal">Google will ask to let Spec Scout <b>send email on your behalf</b>. We can't read your inbox. While we're in beta, Google shows an "unverified app" notice first: tap <b>Advanced</b>, then <b>Go to Spec Scout</b>.</p>
+      ${g === "error" ? `<p class="err">That didn't go through. Try again, or switch to having Spec Scout send it.</p>` : ""}
       <a class="gbtn" href="${esc(r.connectUrl || "#")}"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</a>
-      <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Lease Scout send it instead</button></div>`;
+      <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Spec Scout send it instead</button></div>`;
   }
   return `<div class="done"><div class="step-head"><div class="mono" style="color:var(--ok)">Request received${r.id ? " · " + esc(r.id.slice(0, 8)) : ""}</div><h1 id="step-title" tabindex="-1">You're in.</h1>
     <p>We'll look over your request and confirm by ${S.updates === "Text" ? "text" : "email"} before anything goes to a dealer.</p></div>
@@ -239,7 +239,7 @@ function summaryRows() {
     ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—", 2],
     [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
     ["Area", S.zip ? `${S.zip} · ${S.radius === "Anywhere" ? "anywhere in the US" : "within " + S.radius}` : "—", 3],
-    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Lease Scout, you copied", 4],
+    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Spec Scout, you copied", 4],
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Operator — Lease Scout</title>
+<title>Operator — Spec Scout</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/site.css">
@@ -34,7 +34,7 @@ select{min-height:40px;width:auto;min-width:180px}
 </style>
 </head>
 <body>
-<header class="bar"><a class="brand" href="/">Lease Scout</a><span class="mono faint">Operator</span></header>
+<header class="bar"><a class="brand" href="/">Spec Scout</a><span class="mono faint">Operator</span></header>
 <main id="app"></main>
 <script type="module">
 const $ = (s) => document.querySelector(s);
@@ -64,7 +64,7 @@ function quoteCard(q) {
   return card("requests", q, `${q.deal_type === "buy" ? "Buy" : "Lease"} · ${(q.cars || []).map((c) => c.model === "Other" ? c.other : c.model).join(", ")}`, kv([
     ["Email", q.email], ["Phone", q.phone], ["Updates by", q.updates_by], ["Terms", terms],
     ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
-    ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Lease Scout inbox, user cc'd"],
+    ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Spec Scout inbox, user cc'd"],
     ["Voice", q.tone], ["Cars", (q.cars || []).map(carLine).join("\n")], ["Request id", q.id]]));
 }
 function specCard(s) {
