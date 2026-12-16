@@ -158,7 +158,9 @@ function driveOpts(c) {
 function driveField(c) {
   const d = drivesFor(c), opts = driveOpts(c);
   if (!opts.length) {
-    const label = isAll(d) ? (d.includes("4WD") && !d.includes("AWD") ? "4WD" : "AWD") + " on every version" : (d.includes("RWD") && !d.includes("FWD") ? "Rear-wheel drive" : d.includes("FWD") && !d.includes("RWD") ? "Front-wheel drive" : d.join(" / ")) + " only";
+    const t = TRIMS[c.make + "|" + c.model], perTrim = c.trim && (t.trims || []).some((x) => x.name === c.trim) && !(t.drives || []).every((x) => d.includes(x)) === false ? false : !!(c.trim && (t.trims || []).some((x) => x.name === c.trim));
+    const kind = isAll(d) ? (d.includes("4WD") && !d.includes("AWD") ? "4WD" : "AWD") : d.includes("RWD") && !d.includes("FWD") ? "Rear-wheel drive" : d.includes("FWD") && !d.includes("RWD") ? "Front-wheel drive" : d.join(" / ");
+    const label = kind + (perTrim && t.drives.length > d.length ? " on this trim" : isAll(d) ? " on every version" : " only");
     return `<div class="field"><span class="lbl" style="padding:0">Drivetrain</span><div class="fixed">${esc(label)}</div></div>`;
   }
   const cur = opts.includes(c.drive) ? c.drive : opts[0];
