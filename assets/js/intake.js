@@ -4,7 +4,7 @@ import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.j
 let TRIMS = {};
 fetch("/assets/data/trims.json").then((r) => (r.ok ? r.json() : {})).then((d) => { TRIMS = d || {}; if (STEPS[S.step] === "specs") render(); }).catch(() => {});
 const STATUS_TAG = { check: " (confirm availability)", ending: " (last model year)", coming: " (new for 2027)" };
-const statusOf = (c) => STATUS[c.make + "|" + c.model] || "";
+const statusOf = (c) => STATUS[c.make + "|" + c.model] || (["not_sold", "unsure"].includes((TRIMS[c.make + "|" + c.model] || {}).status) ? "check" : "");
 
 const KEY = "leasescout-intake-v2";
 const CONDITIONS = [["new", "New"], ["used", "Used or certified"], ["either", "Either"]];
@@ -90,7 +90,14 @@ function vCars() {
   ${S.cars.length ? `<div class="garage">${cards}</div>` : `<div class="empty">No cars yet. Pick a make and model above.</div>`}`;
 }
 
+function normalizeDrive(c) {
+  const d = drivesFor(c), o = driveOpts(c);
+  if (!d) return;
+  if (!o.length) { c.drive = d.join("/") + " (only option)"; c.feats = c.feats.filter((f) => f !== "AWD"); }
+  else if (!o.includes(c.drive)) c.drive = o[0];
+}
 function vSpecs() {
+  S.cars.forEach(normalizeDrive);
   return head(3, "Features & colors", "Tell us what matters on each car. We check which trims and packages include them before any dealer is asked.") +
     S.cars.map((c, i) => {
       const p = photo(c);
@@ -101,7 +108,7 @@ function vSpecs() {
         <div class="body">
           <div class="row2">
             ${trimField(c)}
-            <div class="field"><label for="drive-${c.id}">Drivetrain</label><select id="drive-${c.id}" data-car="${c.id}" data-k="drive">${DRIVES.map((d) => `<option ${d === c.drive ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+            ${driveField(c)}
           </div>
           ${usedOk() && !c.vin ? `<div class="row2">
             <div class="field"><label for="ymin-${c.id}">Model years</label><select id="ymin-${c.id}" data-car="${c.id}" data-k="yearMin">${YEARS.map((y) => `<option value="${y}" ${String(y) === String(c.yearMin || "") ? "selected" : ""}>${y === "" ? "Any year" : y + " or newer"}</option>`).join("")}</select></div>
@@ -109,7 +116,7 @@ function vSpecs() {
           </div>` : ""}
           ${pkgField(c)}
           <fieldset class="group" style="margin:0"><legend>Must-haves</legend><div class="chips">
-            ${FEATURES.map((f) => `<button type="button" class="chip" data-act="feat" data-id="${c.id}" data-v="${esc(f)}" aria-pressed="${c.feats.includes(f)}">${c.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
+            ${FEATURES.filter((f) => f !== "AWD" || driveOpts(c).length > 1).map((f) => `<button type="button" class="chip" data-act="feat" data-id="${c.id}" data-v="${esc(f)}" aria-pressed="${c.feats.includes(f)}">${c.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
           </div></fieldset>
           <fieldset class="group" style="margin:0"><legend>Colors · tap any you'd rule out</legend><div class="swatches">
             ${COLORS.map(([n, hex]) => `<button type="button" class="sw" data-act="out" data-id="${c.id}" data-v="${n}" aria-pressed="${c.out.includes(n)}" aria-label="${c.out.includes(n) ? "Ruled out: " : "OK: "}${n}"><span class="c" style="background:${hex}"></span>${n}</button>`).join("")}
@@ -131,6 +138,33 @@ function trimField(c) {
     <option value="__other" ${custom || c.trim === "__other" ? "selected" : ""}>Other, type it</option></select>
     ${custom || c.trim === "__other" ? `<input type="text" style="margin-top:8px" data-car="${c.id}" data-k="trimOther" value="${esc(custom ? c.trim : "")}" placeholder="Trim name" autocomplete="off">` : ""}</div>`;
 }
+// Drivetrains this car can actually have: from the chosen trim if known, else the whole model.
+function drivesFor(c) {
+  const t = TRIMS[c.make + "|" + c.model];
+  if (!t) return null;
+  const tr = (t.trims || []).find((x) => typeof x === "object" && x.name === c.trim);
+  const d = (tr && tr.drive && tr.drive.length ? tr.drive : t.drives) || null;
+  return d && d.length ? d : null;
+}
+const isAll = (d) => d.some((x) => x === "AWD" || x === "4WD");
+function driveOpts(c) {
+  const d = drivesFor(c);
+  if (!d) return DRIVES;
+  const all = d.filter((x) => x === "AWD" || x === "4WD"), two = d.filter((x) => x === "FWD" || x === "RWD");
+  if (!all.length || !two.length) return [];          // only one kind offered: nothing to choose
+  const a = all.includes("4WD") && !all.includes("AWD") ? "4WD" : "AWD";
+  return ["No preference", a + " required", two.join(" / ") + " is fine"];
+}
+function driveField(c) {
+  const d = drivesFor(c), opts = driveOpts(c);
+  if (!opts.length) {
+    const label = isAll(d) ? (d.includes("4WD") && !d.includes("AWD") ? "4WD" : "AWD") + " on every version" : (d.includes("RWD") && !d.includes("FWD") ? "Rear-wheel drive" : d.includes("FWD") && !d.includes("RWD") ? "Front-wheel drive" : d.join(" / ")) + " only";
+    return `<div class="field"><span class="lbl" style="padding:0">Drivetrain</span><div class="fixed">${esc(label)}</div></div>`;
+  }
+  const cur = opts.includes(c.drive) ? c.drive : opts[0];
+  return `<div class="field"><label for="drive-${c.id}">Drivetrain</label><select id="drive-${c.id}" data-car="${c.id}" data-k="drive">${opts.map((o) => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+}
+
 function pkgField(c) {
   const t = TRIMS[c.make + "|" + c.model];
   if (!t || !t.packages || !t.packages.length) return "";
@@ -395,7 +429,10 @@ app.addEventListener("input", (e) => {
     if (c) {
       if (t.dataset.k === "trimOther") c.trim = t.value.trim() ? t.value : "__other";
       else c[t.dataset.k] = t.value;
-      if (t.tagName === "SELECT" && t.dataset.k === "trim") { save(); render(); const el = document.getElementById(t.id); if (el) el.focus(); return; }
+      if (t.tagName === "SELECT" && t.dataset.k === "trim") {
+        const o = driveOpts(c); if (o.length && !o.includes(c.drive)) c.drive = o[0];
+        if (!o.length) { c.drive = drivesFor(c) ? drivesFor(c).join("/") + " (only option)" : c.drive; c.feats = c.feats.filter((f) => f !== "AWD"); }
+        save(); render(); const el = document.getElementById(t.id); if (el) el.focus(); return; }
     }
     save(); $("#summary").innerHTML = vSummary(); return;
   }

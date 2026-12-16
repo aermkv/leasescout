@@ -104,3 +104,5 @@ input:focus,select:focus{border-color:var(--paper);outline:none}
 .mini dd{margin:0;font-size:13px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
 .mini .edit{padding:10px 0 10px 10px}
 @media (min-width:1000px){.mini{display:none}}
+
+.fixed{min-height:52px;display:flex;align-items:center;padding:0 14px;border:1px dashed var(--line2);color:var(--dim);font-size:15px}
