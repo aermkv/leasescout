@@ -9,9 +9,10 @@ export default handle(async (req, res) => {
   const b = await readJson(req);
 
   const cars = Array.isArray(b.cars) ? b.cars.slice(0, 5).map((c) => ({
-    make: str(c.make, 40), model: str(c.model, 60), other: str(c.other, 60), trim: str(c.trim, 80), drive: str(c.drive, 40),
+    make: str(c.make, 40), model: str(c.model, 60), other: str(c.other, 60), trim: c.trim === "__other" ? "" : str(c.trim, 80), drive: str(c.drive, 40),
     feats: Array.isArray(c.feats) ? c.feats.slice(0, 20).map((f) => str(f, 60)) : [],
     out: Array.isArray(c.out) ? c.out.slice(0, 12).map((f) => str(f, 30)) : [],
+    pkgs: Array.isArray(c.pkgs) ? c.pkgs.slice(0, 12).map((f) => str(f, 60)) : [],
     year: str(String(c.year || ""), 4), year_min: str(String(c.yearMin || ""), 4), max_miles: str(String(c.maxMiles || ""), 7),
     vin: /^[A-HJ-NPR-Z0-9]{17}$/i.test(c.vin || "") ? c.vin.toUpperCase() : "",
     listing: c.listing && typeof c.listing === "object" ? {

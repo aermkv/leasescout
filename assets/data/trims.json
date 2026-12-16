@@ -1,0 +1,14 @@
+{
+  "Lexus|UX 300h": { "year": 2026, "checked": "2026-12-15", "source": "kbb.com",
+    "trims": [{"name":"Base","powertrain":"2.0L hybrid, FWD or AWD","msrp":38450},{"name":"Premium","powertrain":"2.0L hybrid, FWD or AWD","msrp":41720},{"name":"F SPORT Design","powertrain":"2.0L hybrid, FWD or AWD","msrp":42285},{"name":"F SPORT Handling","powertrain":"2.0L hybrid, FWD or AWD","msrp":46870}],
+    "packages": [] },
+  "Toyota|RAV4": { "year": 2026, "checked": "2026-12-15", "source": "kbb.com",
+    "trims": [{"name":"LE","powertrain":"Hybrid","msrp":33350},{"name":"SE","powertrain":"Hybrid","msrp":36150},{"name":"XLE Premium","powertrain":"Hybrid","msrp":37550},{"name":"Woodland","powertrain":"Hybrid","msrp":41300},{"name":"XSE","powertrain":"Hybrid","msrp":41800},{"name":"Limited","powertrain":"Hybrid","msrp":44750},{"name":"GR Sport","powertrain":"Plug-in hybrid","msrp":48800}],
+    "packages": [] },
+  "Honda|CR-V": { "year": 2026, "checked": "2026-12-15", "source": "kbb.com",
+    "trims": [{"name":"LX","powertrain":"1.5L turbo","msrp":32370},{"name":"EX","powertrain":"1.5L turbo","msrp":34600},{"name":"EX-L","powertrain":"1.5L turbo","msrp":36850},{"name":"Sport","powertrain":"2.0L hybrid","msrp":38200},{"name":"TrailSport","powertrain":"2.0L hybrid","msrp":39900},{"name":"Sport-L","powertrain":"2.0L hybrid","msrp":41000},{"name":"Sport Touring","powertrain":"2.0L hybrid","msrp":43100}],
+    "packages": [] },
+  "BMW|X3": { "year": 2026, "checked": "2026-12-15", "source": "kbb.com",
+    "trims": [{"name":"xDrive30","powertrain":"2.0L turbo 4-cyl, AWD","msrp":52650},{"name":"M50","powertrain":"3.0L turbo 6-cyl, AWD","msrp":67850}],
+    "packages": [] }
+}

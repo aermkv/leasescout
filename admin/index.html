@@ -55,7 +55,7 @@ async function load() {
   render();
 }
 const kv = (rows) => `<dl class="kv">${rows.filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("")}</dl>`;
-const carLine = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ") + (c.vin ? ` · VIN ${c.vin}` : "") + (c.feats && c.feats.length ? ` · must: ${c.feats.join(", ")}` : "") + (c.out && c.out.length ? ` · no ${c.out.join("/")}` : "");
+const carLine = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ") + (c.vin ? ` · VIN ${c.vin}` : "") + (c.pkgs && c.pkgs.length ? ` · packages: ${c.pkgs.join(", ")}` : "") + (c.feats && c.feats.length ? ` · must: ${c.feats.join(", ")}` : "") + (c.out && c.out.length ? ` · no ${c.out.join("/")}` : "");
 
 function quoteCard(q) {
   const d = q.deal || {};

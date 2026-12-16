@@ -1,4 +1,10 @@
-import { MAKES, PHOTOS, FEATURES, COLORS } from "./models.js";
+import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.js";
+
+// Researched trims and packages per model ("Make|Model" → { trims, packages, checked }); filled in as research lands.
+let TRIMS = {};
+fetch("/assets/data/trims.json").then((r) => (r.ok ? r.json() : {})).then((d) => { TRIMS = d || {}; if (STEPS[S.step] === "specs") render(); }).catch(() => {});
+const STATUS_TAG = { check: " (confirm availability)", ending: " (last model year)", coming: " (new for 2027)" };
+const statusOf = (c) => STATUS[c.make + "|" + c.model] || "";
 
 const KEY = "leasescout-intake-v2";
 const CONDITIONS = [["new", "New"], ["used", "Used or certified"], ["either", "Either"]];
@@ -66,6 +72,7 @@ function vCars() {
       <div class="ph">${c.img ? `<img src="${esc(c.img)}" alt="${esc(carName(c))}" loading="lazy" referrerpolicy="no-referrer">` : p ? `<img src="${p.src}" alt="${esc(carName(c))}" loading="lazy">` : `<div class="mono-ph" aria-hidden="true">${esc(c.model === "Other" ? c.other : c.model)}</div>`}<span class="tag">${esc(c.make)}</span><button type="button" class="remove" data-act="rm" data-id="${c.id}" aria-label="Remove ${esc(carName(c))}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6"/></svg></button></div>
       <div class="meta"><b>${esc((c.year ? c.year + " " : "") + (c.model === "Other" ? c.other : c.model))}</b>${c.vin ? `<span class="mono faint">VIN …${esc(c.vin.slice(-6))}</span>` : ""}</div>
       ${c.listing ? `<div class="mono faint" style="padding:0 12px 10px;font-size:11px;line-height:1.5">${esc([c.listing.price ? "$" + Number(c.listing.price).toLocaleString() : "", c.listing.dealer, c.listing.city].filter(Boolean).join(" · "))}</div>` : ""}
+      ${statusOf(c) ? `<div class="mono" style="padding:0 12px 10px;font-size:10px;letter-spacing:.1em;color:var(--signal)">${esc(STATUS_TAG[statusOf(c)].replace(/[()]/g, "").trim())}</div>` : ""}
       ${p ? `<span class="credit">Photo: ${esc(p.credit)}, CC BY-SA 4.0, edited</span>` : ""}
     </article>`;
   }).join("");
@@ -74,10 +81,11 @@ function vCars() {
     <div class="field"><label for="make">Make</label>
       <select id="make" data-pick="make" ${full ? "disabled" : ""}><option value="">Choose a make</option>${makes.map((m) => `<option ${m === pick.make ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
     <div class="field"><label for="model">Model</label>
-      <select id="model" data-pick="model" ${pick.make && !full ? "" : "disabled"}><option value="">${pick.make ? "Choose a model" : "Pick a make first"}</option>${models.map((m) => `<option ${m === pick.model ? "selected" : ""}>${esc(m)}</option>`).join("")}${pick.make ? `<option value="Other" ${pick.model === "Other" ? "selected" : ""}>Other — type it</option>` : ""}</select></div>
+      <select id="model" data-pick="model" ${pick.make && !full ? "" : "disabled"}><option value="">${pick.make ? "Choose a model" : "Pick a make first"}</option>${models.map((m) => `<option value="${esc(m)}" ${m === pick.model ? "selected" : ""}>${esc(m)}${STATUS_TAG[STATUS[pick.make + "|" + m]] || ""}</option>`).join("")}${pick.make ? `<option value="Other" ${pick.model === "Other" ? "selected" : ""}>Other — type it</option>` : ""}</select></div>
     ${pick.model === "Other" ? `<div class="field" style="grid-column:1/-1"><label for="other">Model name</label><input id="other" type="text" data-pick="other" value="${esc(pick.other)}" autocomplete="off" placeholder="e.g. Cayenne Coupe"></div>` : ""}
     <button type="button" class="btn" data-act="add" ${full ? "disabled" : ""}>Add car <span aria-hidden="true">+</span></button>
   </div>
+  ${pick.make && pick.model && STATUS[pick.make + "|" + pick.model] ? `<p class="note" style="margin:-8px 0 20px">${esc(STATUS_NOTE[STATUS[pick.make + "|" + pick.model]])}</p>` : ""}
   <div class="mono" style="margin-bottom:12px">${S.cars.length} of ${MAX_CARS} added${full ? " · remove one to add another" : ""}</div>
   ${S.cars.length ? `<div class="garage">${cards}</div>` : `<div class="empty">No cars yet. Pick a make and model above.</div>`}`;
 }
@@ -92,13 +100,14 @@ function vSpecs() {
         <summary>${p ? `<img src="${p.src}" alt="">` : `<span class="thumb" aria-hidden="true"></span>`}<span class="nm"><span class="mono faint">${esc(c.make)}</span><b>${esc(c.model === "Other" ? c.other : c.model)}</b><span class="dim" style="font-size:13px">${esc(status)}</span></span></summary>
         <div class="body">
           <div class="row2">
-            <div class="field"><label for="trim-${c.id}">Trim <small>optional</small></label><input id="trim-${c.id}" type="text" data-car="${c.id}" data-k="trim" value="${esc(c.trim)}" placeholder="e.g. Premium, Sport Touring" autocomplete="off"></div>
+            ${trimField(c)}
             <div class="field"><label for="drive-${c.id}">Drivetrain</label><select id="drive-${c.id}" data-car="${c.id}" data-k="drive">${DRIVES.map((d) => `<option ${d === c.drive ? "selected" : ""}>${d}</option>`).join("")}</select></div>
           </div>
           ${usedOk() && !c.vin ? `<div class="row2">
             <div class="field"><label for="ymin-${c.id}">Model years</label><select id="ymin-${c.id}" data-car="${c.id}" data-k="yearMin">${YEARS.map((y) => `<option value="${y}" ${String(y) === String(c.yearMin || "") ? "selected" : ""}>${y === "" ? "Any year" : y + " or newer"}</option>`).join("")}</select></div>
             <div class="field"><label for="mm-${c.id}">Odometer</label><select id="mm-${c.id}" data-car="${c.id}" data-k="maxMiles">${ODO.map(([v, l]) => `<option value="${v}" ${String(v) === String(c.maxMiles || "") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
           </div>` : ""}
+          ${pkgField(c)}
           <fieldset class="group" style="margin:0"><legend>Must-haves</legend><div class="chips">
             ${FEATURES.map((f) => `<button type="button" class="chip" data-act="feat" data-id="${c.id}" data-v="${esc(f)}" aria-pressed="${c.feats.includes(f)}">${c.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
           </div></fieldset>
@@ -108,6 +117,27 @@ function vSpecs() {
         </div>
       </details>`;
     }).join("");
+}
+
+// Trim picker from researched data when we have it; free text otherwise.
+function trimField(c) {
+  const t = TRIMS[c.make + "|" + c.model];
+  if (!t || !t.trims || !t.trims.length || c.vin) return `<div class="field"><label for="trim-${c.id}">Trim <small>optional</small></label><input id="trim-${c.id}" type="text" data-car="${c.id}" data-k="trim" value="${esc(c.trim)}" placeholder="e.g. Premium, Sport Touring" autocomplete="off"></div>`;
+  const names = t.trims.map((x) => (typeof x === "string" ? x : x.name));
+  const custom = c.trim && !names.includes(c.trim) && c.trim !== "__other";
+  return `<div class="field"><label for="trim-${c.id}">Trim</label><select id="trim-${c.id}" data-car="${c.id}" data-k="trim">
+    <option value="" ${!c.trim ? "selected" : ""}>Not sure, compare trims</option>
+    ${t.trims.map((x) => { const n = typeof x === "string" ? x : x.name; const d = typeof x === "string" ? "" : [x.powertrain, x.msrp ? "from $" + Number(x.msrp).toLocaleString("en-US") : ""].filter(Boolean).join(" · "); return `<option value="${esc(n)}" ${c.trim === n ? "selected" : ""}>${esc(n)}${d ? " — " + esc(d) : ""}</option>`; }).join("")}
+    <option value="__other" ${custom || c.trim === "__other" ? "selected" : ""}>Other, type it</option></select>
+    ${custom || c.trim === "__other" ? `<input type="text" style="margin-top:8px" data-car="${c.id}" data-k="trimOther" value="${esc(custom ? c.trim : "")}" placeholder="Trim name" autocomplete="off">` : ""}</div>`;
+}
+function pkgField(c) {
+  const t = TRIMS[c.make + "|" + c.model];
+  if (!t || !t.packages || !t.packages.length) return "";
+  const have = c.pkgs || [];
+  return `<fieldset class="group" style="margin:0"><legend>Packages you want</legend><div class="chips">
+    ${t.packages.map((x) => { const n = typeof x === "string" ? x : x.name; return `<button type="button" class="chip" data-act="pkg" data-id="${c.id}" data-v="${esc(n)}" aria-pressed="${have.includes(n)}">${have.includes(n) ? "✓ " : ""}${esc(n)}</button>`; }).join("")}
+  </div></fieldset>`;
 }
 
 const NOW = new Date().getFullYear() + 1;
@@ -157,7 +187,7 @@ function termsLine() {
 }
 function previewText() {
   const c = S.cars[0];
-  const car = c ? (c.year ? c.year + " " : "") + carName(c) + (c.trim ? " " + c.trim : "") : "UX 300h Premium";
+  const car = c ? (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "") : "UX 300h Premium";
   const stock = c && c.vin ? ` (VIN ${c.vin})` : "";
   const n = firstName();
   const t = S.tone === "vary" ? "friendly" : S.tone;
@@ -235,7 +265,7 @@ function vDone() {
 function summaryRows() {
   return [
     ["Type", S.type === "buy" ? "Buy" : "Lease", 0],
-    ["Cars", S.cars.length ? S.cars.map((c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim ? " " + c.trim : "")).join(", ") : "—", 1],
+    ["Cars", S.cars.length ? S.cars.map((c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "")).join(", ") : "—", 1],
     ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—", 2],
     [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
     ["Area", S.zip ? `${S.zip} · ${S.radius === "Anywhere" ? "anywhere in the US" : "within " + S.radius}` : "—", 3],
@@ -243,7 +273,7 @@ function summaryRows() {
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];
 }
-const editBtn = (i) => !S.submitted && i !== S.step && i <= S.maxStep ? `<button type="button" class="edit" data-act="goto" data-v="${i}">Edit</button>` : "";
+const editBtn = (i) => !S.submitted && i !== S.step ? `<button type="button" class="edit" data-act="goto" data-v="${i}">Edit</button>` : "";
 function vSummary() {
   return `<h2>Your request</h2><dl>${summaryRows().map(([k, v, i]) => `<div><dt>${k}${editBtn(i)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
 }
@@ -326,7 +356,7 @@ app.addEventListener("click", (e) => {
   if (a === "next") return go(1);
   if (a === "back") return go(-1);
   if (a === "type") { S.type = v; }
-  else if (a === "goto") { const i = +v; if (i < S.step || i <= S.maxStep) { if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); render(true); return; } } } error = ""; S.step = i; save(); render(true); return; } }
+  else if (a === "goto") { const i = +v; if (true) { if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); render(true); return; } } } error = ""; S.step = i; save(); render(true); return; } }
   else if (a === "pick") { S[b.dataset.k] = v; S.custom[b.dataset.k] = false; error = ""; }
   else if (a === "other") { if (!S.custom[b.dataset.k]) { S.custom[b.dataset.k] = true; S[b.dataset.k] = ""; } save(); render(); const x = $("#x-" + b.dataset.k); if (x) x.focus(); return; }
   else if (a === "set") {
@@ -342,6 +372,7 @@ app.addEventListener("click", (e) => {
     pick = { make: pick.make, model: "", other: "" }; error = "";
   }
   else if (a === "rm") { S.cars = S.cars.filter((c) => c.id !== id); }
+  else if (a === "pkg" && car) { car.pkgs = (car.pkgs || []).includes(v) ? car.pkgs.filter((x) => x !== v) : (car.pkgs || []).concat(v); }
   else if (a === "feat" && car) { car.feats = car.feats.includes(v) ? car.feats.filter((x) => x !== v) : car.feats.concat(v); }
   else if (a === "out" && car) { car.out = car.out.includes(v) ? car.out.filter((x) => x !== v) : car.out.concat(v); }
   else if (a === "restart") { S = blank(); history.replaceState(null, "", location.pathname); }
@@ -359,7 +390,15 @@ app.addEventListener("input", (e) => {
     else if (t.dataset.pick === "model") { render(); const o = $("#other") || $("#model"); if (o) o.focus(); }
     return;
   }
-  if (t.dataset.car) { const c = S.cars.find((x) => x.id === t.dataset.car); if (c) c[t.dataset.k] = t.value; save(); $("#summary").innerHTML = vSummary(); return; }
+  if (t.dataset.car) {
+    const c = S.cars.find((x) => x.id === t.dataset.car);
+    if (c) {
+      if (t.dataset.k === "trimOther") c.trim = t.value.trim() ? t.value : "__other";
+      else c[t.dataset.k] = t.value;
+      if (t.tagName === "SELECT" && t.dataset.k === "trim") { save(); render(); const el = document.getElementById(t.id); if (el) el.focus(); return; }
+    }
+    save(); $("#summary").innerHTML = vSummary(); return;
+  }
   if (t.dataset.k) {
     if (error) { error = ""; const er = document.querySelector(".err"); if (er) er.textContent = ""; }
     if (t.type === "checkbox") S[t.dataset.k] = t.checked;
