@@ -207,7 +207,7 @@ function vArea() {
   ${S.pay !== "Cash" ? `<fieldset class="group"><legend>Down payment</legend>${segx("cashDown", ["$0", "$2,500", "$5,000", "$10,000"])}</fieldset>` : ""}
   <fieldset class="group"><legend>Trading a car in?</legend>${seg("trade", ["No", "Yes"], S.trade)}
     ${S.trade === "Yes" ? `<div class="field"><label for="tradeCar">Year, make, model and miles <small>optional</small></label><input id="tradeCar" type="text" data-k="tradeCar" value="${esc(S.tradeCar)}" placeholder="e.g. 2019 Honda Accord, 62,000 mi" autocomplete="off"></div>` : ""}</fieldset>` : `
-  <fieldset class="group"><legend>Lease length (months)</legend>${segx("months", ["24", "36", "39", "48"])}</fieldset>
+  <fieldset class="group"><legend>Lease length (months)</legend>${segx("months", ["24", "30", "36", "39", "42", "48"])}</fieldset>
   <fieldset class="group"><legend>Miles per year</legend>${segx("miles", ["7,500", "10,000", "12,000", "15,000"])}</fieldset>
   <fieldset class="group"><legend>Cash due at signing</legend>${segx("down", ["$0", "$2,000", "$5,000"])}</fieldset>`;
   return head(4, buy ? "Payment & area" : "Terms & area", buy ? "Dealers quote the out-the-door price: car, fees and tax, so the numbers compare like for like." : "Every dealer is asked for these exact terms, so the numbers compare like for like. Tap Other to type your own.") + terms + `
