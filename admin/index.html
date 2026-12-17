@@ -63,6 +63,7 @@ function quoteCard(q) {
     : `${d.terms && d.terms.length ? d.terms.join("/") : q.months} mo${d.promoted_term ? " + dealer's promoted term" : ""} · ${q.miles} mi/yr · ${q.due_at_signing} at signing`;
   return card("requests", q, `${q.deal_type === "buy" ? "Buy" : "Lease"} · ${(q.cars || []).map((c) => c.model === "Other" ? c.other : c.model).join(", ")}`, kv([
     ["Email", q.email], ["Phone", q.phone], ["Updates by", q.updates_by], ["Terms", terms],
+    ["Credit", d.credit], ["Pre-approved APR", d.preapproved_apr ? d.preapproved_apr + "%" : ""], ["Incentives", d.incentives], ["No add-ons", d.no_addons ? "Yes" : ""], ["Trade owed", d.trade_owed],
     ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
     ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Spec Scout inbox, user cc'd"],
     ["Voice", q.tone], ["Cars", (q.cars || []).map(carLine).join("\n")], ["Request id", q.id]]));

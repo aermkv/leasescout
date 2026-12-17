@@ -19,7 +19,7 @@ const TONES = [
 ];
 
 const blank = () => ({
-  type: "lease", condition: "new", cars: [], months: "36", terms: ["36"], promo: true, termOther: "", miles: "10,000", down: "$0",
+  type: "lease", condition: "new", credit: "", apr: "", incent: [], noAddons: true, tradeOwed: "", cars: [], months: "36", terms: ["36"], promo: true, termOther: "", miles: "10,000", down: "$0",
   pay: "Dealer financing", term: "60", cashDown: "$5,000", trade: "No", tradeCar: "", custom: {},
   zip: "", radius: "50 mi", timing: "Within a month",
   name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
@@ -189,7 +189,8 @@ const FMT = {
   term: { re: /^\d{1,2}$/, ph: "e.g. 66", unit: "months", clean: (v) => v.replace(/\D/g, "").slice(0, 2) },
   miles: { ph: "e.g. 9,000", unit: "miles a year", clean: (v) => { const n = v.replace(/\D/g, "").slice(0, 6); return n ? Number(n).toLocaleString("en-US") : ""; } },
   down: { ph: "e.g. $3,500", unit: "due at signing", clean: money },
-  cashDown: { ph: "e.g. $8,000", unit: "down", clean: money }
+  cashDown: { ph: "e.g. $8,000", unit: "down", clean: money },
+  tradeOwed: { ph: "e.g. $8,500", unit: "owed", clean: money }
 };
 function money(v) { const n = v.replace(/\D/g, "").slice(0, 7); return n ? "$" + Number(n).toLocaleString("en-US") : ""; }
 function segx(k, opts, suffix) {
@@ -206,9 +207,12 @@ function vArea() {
   const terms = buy ? `
   <fieldset class="group"><legend>How will you pay?</legend>${seg("pay", ["Cash", "Dealer financing", "My own loan"], S.pay)}</fieldset>
   ${S.pay === "Dealer financing" ? `<fieldset class="group"><legend>Loan length (months)</legend>${segx("term", ["36", "48", "60", "72"])}</fieldset>` : ""}
+  ${S.pay !== "Cash" ? `<div class="field group" style="max-width:320px"><label for="apr">${S.pay === "My own loan" ? "Your pre-approved rate" : "Pre-approved rate to beat"} <small>optional</small></label><div class="field other" style="margin:0"><input id="apr" type="text" inputmode="decimal" data-k="apr" value="${esc(S.apr)}" placeholder="e.g. 5.9" autocomplete="off"><span class="mono faint">% APR</span></div></div>` : ""}
   ${S.pay !== "Cash" ? `<fieldset class="group"><legend>Down payment</legend>${segx("cashDown", ["$0", "$2,500", "$5,000", "$10,000"])}</fieldset>` : ""}
   <fieldset class="group"><legend>Trading a car in?</legend>${seg("trade", ["No", "Yes"], S.trade)}
-    ${S.trade === "Yes" ? `<div class="field"><label for="tradeCar">Year, make, model and miles <small>optional</small></label><input id="tradeCar" type="text" data-k="tradeCar" value="${esc(S.tradeCar)}" placeholder="e.g. 2019 Honda Accord, 62,000 mi" autocomplete="off"></div>` : ""}</fieldset>` : `
+    ${S.trade === "Yes" ? `<div class="field"><label for="tradeCar">Year, make, model and miles <small>optional</small></label><input id="tradeCar" type="text" data-k="tradeCar" value="${esc(S.tradeCar)}" placeholder="e.g. 2019 Honda Accord, 62,000 mi" autocomplete="off"></div>
+      <div class="field" style="max-width:320px"><label for="tradeOwed">Still owe on it? <small>optional</small></label><input id="tradeOwed" type="text" inputmode="numeric" data-k="tradeOwed" data-fmt="tradeOwed" value="${esc(S.tradeOwed)}" placeholder="e.g. $8,500" autocomplete="off"></div>
+      <p class="dim" style="font-size:13px;margin:0">We ask dealers to price the trade separately, so it can't hide inside the car's price.</p>` : ""}</fieldset>` : `
   <fieldset class="group"><legend>Lease lengths · pick any you'd consider</legend><div class="chips">
     ${TERMS.map((m) => `<button type="button" class="chip mono" data-act="term" data-v="${m}" aria-pressed="${S.terms.includes(m)}">${S.terms.includes(m) ? "✓ " : ""}${m} mo</button>`).join("")}
     <button type="button" class="chip" data-act="promo" aria-pressed="${!!S.promo}">${S.promo ? "✓ " : ""}Dealer's promoted term</button>
@@ -217,11 +221,19 @@ function vArea() {
   ${S.promo ? `<p class="dim" style="font-size:13px;margin:8px 0 0">Brands put their best lease deals on one term, often 36 or 39 months. We'll also ask each dealer for that offer if it's different.</p>` : ""}</fieldset>
   <fieldset class="group"><legend>Miles per year</legend>${segx("miles", ["7,500", "10,000", "12,000", "15,000"])}</fieldset>
   <fieldset class="group"><legend>Cash due at signing</legend>${segx("down", ["$0", "$2,000", "$5,000"])}</fieldset>`;
+  const extras = `
+  ${S.type === "lease" || S.pay !== "Cash" ? `<fieldset class="group"><legend>Your credit, roughly</legend><p class="dim" style="font-size:13px;margin:-4px 0 4px">${S.type === "lease" ? "Lease rates (money factors) are tiered by credit." : "Dealers quote APR by credit tier."} No credit check; this just keeps quotes realistic.</p>${seg("credit", CREDIT, S.credit)}</fieldset>` : ""}
+  <fieldset class="group"><legend>Incentives you may qualify for · optional</legend><div class="chips">
+    ${INCENT.map((x) => `<button type="button" class="chip" data-act="incent" data-v="${esc(x)}" aria-pressed="${S.incent.includes(x)}">${S.incent.includes(x) ? "✓ " : ""}${esc(x)}</button>`).join("")}
+  </div><p class="dim" style="font-size:13px;margin:8px 0 0">Brands offer extra cash for these, often $500 to $1,500. We ask dealers to apply them.</p></fieldset>
+  <label class="check group"><input type="checkbox" data-k="noAddons" ${S.noAddons ? "checked" : ""}><span>No dealer add-ons or markups (market adjustments, nitrogen, paint or tire protection, VIN etching). Most hidden money is here.</span></label>`;
   return head(4, buy ? "Payment & area" : "Terms & area", buy ? "Dealers quote the out-the-door price: car, fees and tax, so the numbers compare like for like." : "Pick every lease length you would take. Each dealer quotes all of them on the same terms, so the numbers line up.") + terms + `
   <div class="field group" style="max-width:260px"><label for="zip">ZIP code</label><input id="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" data-k="zip" value="${esc(S.zip)}" placeholder="33141"></div>
   <fieldset class="group"><legend>How far would you go for the right deal?</legend><p class="dim" style="font-size:13px;margin:-4px 0 4px">Farther dealers often deliver or are worth a flight and a drive home.</p>${seg("radius", ["25 mi", "50 mi", "100 mi", "250 mi", "Anywhere"], S.radius)}</fieldset>
-  <div class="field group" style="max-width:360px"><label for="timing">When do you need the car?</label><select id="timing" data-k="timing">${["As soon as possible", "Within a month", "In 1 to 3 months", "Just exploring"].map((t) => `<option ${t === S.timing ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+  <div class="field group" style="max-width:360px"><label for="timing">When do you need the car?</label><select id="timing" data-k="timing">${["As soon as possible", "Within a month", "In 1 to 3 months", "Just exploring"].map((t) => `<option ${t === S.timing ? "selected" : ""}>${t}</option>`).join("")}</select></div>` + extras;
 }
+const CREDIT = ["Excellent (740+)", "Good (680–739)", "Fair (620–679)", "Not sure"];
+const INCENT = ["Military / veteran", "Recent college grad", "First responder", "I own this brand now", "I own another brand", "Costco / USAA / AAA member"];
 
 function termsLine() {
   if (S.type !== "buy") return `${termsText() || "?"} · ${S.miles || "?"} mi/yr · ${S.down || "?"} at signing`;
@@ -229,6 +241,16 @@ function termsLine() {
   return ["New", pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
 }
 function previewText() {
+  const base = previewBase(), lines = base.split("\n");
+  const ex = [];
+  if (S.type === "buy" && S.pay !== "Cash" && /\d/.test(S.apr)) ex.push(S.pay === "My own loan" ? `I'm pre-approved at ${S.apr}% APR.` : `I'm pre-approved at ${S.apr}% APR, so please beat that if you can.`);
+  if (S.incent.length) ex.push(`I may qualify for ${S.incent.map((x) => ({ "Military / veteran": "military", "Recent college grad": "recent-grad", "First responder": "first-responder", "I own this brand now": "loyalty", "I own another brand": "conquest", "Costco / USAA / AAA member": "member" }[x] || x)).join(", ").replace(/, ([^,]*)$/, " and $1")} incentives; please include any that apply.`);
+  if (S.type === "buy" && S.trade === "Yes") ex.push(`Please price the trade separately${S.tradeOwed ? ` (about ${S.tradeOwed} owed)` : ""}.`);
+  if (S.noAddons) ex.push("No add-ons or market adjustment, please.");
+  if (ex.length && lines.length > 2) lines[1] += " " + ex.join(" ");
+  return lines.join("\n");
+}
+function previewBase() {
   const c = S.cars[0];
   const car = c ? (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "") : "UX 300h Premium";
   const stock = c && c.vin ? ` (VIN ${c.vin})` : "";
@@ -237,6 +259,7 @@ function previewText() {
   if (S.type === "buy") {
     const how = S.pay === "Cash" ? "paying cash" : S.pay === "My own loan" ? "with my own financing" : `financing over ${S.term} months with ${S.cashDown} down`;
     const tr = S.trade === "Yes" ? " I also have a trade-in" + (S.tradeCar ? ": " + S.tradeCar : "") + "." : "";
+    // (the separate-trade ask and other extras are appended in previewText)
     if (t === "brief") return `Hi Andres,\nBest out-the-door price on the ${car}${stock}, ${how}? Itemized, please.${tr}\n${n}`;
     if (t === "business") return `Hi Andres,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
     return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
@@ -314,6 +337,7 @@ function summaryRows() {
     ["Cars", S.cars.length ? S.cars.map((c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "")).join(", ") : "—", 1],
     ["Must-haves", S.cars.some((c) => c.feats.length) ? S.cars.filter((c) => c.feats.length).map((c) => (c.model === "Other" ? c.other : c.model) + ": " + c.feats.join(", ")).join("; ") : "—", 2],
     [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
+    ["Extras", [S.credit && "Credit: " + S.credit.replace(/ \(.*/, ""), S.type === "buy" && S.pay !== "Cash" && S.apr && "Pre-approved " + S.apr + "%", S.incent.length && S.incent.length + " incentive" + (S.incent.length > 1 ? "s" : ""), S.noAddons && "No add-ons"].filter(Boolean).join(" · ") || "—", 3],
     ["Area", S.zip ? `${S.zip} · ${S.radius === "Anywhere" ? "anywhere in the US" : "within " + S.radius}` : "—", 3],
     ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Spec Scout, you copied", 4],
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
@@ -420,6 +444,7 @@ app.addEventListener("click", (e) => {
   }
   else if (a === "rm") { S.cars = S.cars.filter((c) => c.id !== id); }
   else if (a === "term") { S.terms = S.terms.includes(v) ? S.terms.filter((x) => x !== v) : S.terms.concat(v); S.months = termList()[0] || S.months; error = ""; }
+  else if (a === "incent") { S.incent = S.incent.includes(v) ? S.incent.filter((x) => x !== v) : S.incent.concat(v); }
   else if (a === "promo") { S.promo = !S.promo; error = ""; }
   else if (a === "pkg" && car) { car.pkgs = (car.pkgs || []).includes(v) ? car.pkgs.filter((x) => x !== v) : (car.pkgs || []).concat(v); }
   else if (a === "feat" && car) { car.feats = car.feats.includes(v) ? car.feats.filter((x) => x !== v) : car.feats.concat(v); }
@@ -455,6 +480,7 @@ app.addEventListener("input", (e) => {
     if (error) { error = ""; const er = document.querySelector(".err"); if (er) er.textContent = ""; }
     if (t.type === "checkbox") S[t.dataset.k] = t.checked;
     else if (t.dataset.k === "zip") { t.value = t.value.replace(/\D/g, "").slice(0, 5); S.zip = t.value; }
+    else if (t.dataset.k === "apr") { t.value = t.value.replace(/[^\d.]/g, "").slice(0, 5); S.apr = t.value; }
     else if (t.dataset.k === "termOther") { t.value = t.value.replace(/\D/g, "").slice(0, 2); S.termOther = t.value; S.months = termList()[0] || S.months; }
     else if (t.dataset.fmt) { const v = FMT[t.dataset.fmt].clean(t.value); if (v !== t.value) { t.value = v; t.setSelectionRange(v.length, v.length); } S[t.dataset.k] = v; }
     else S[t.dataset.k] = t.value;
