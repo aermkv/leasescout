@@ -6,9 +6,10 @@ const KEY = "leasescout-find-v2";
 const NOW = new Date().getFullYear() + 1;
 const YEARS = Array.from({ length: 16 }, (_, i) => NOW - i);
 const ODO = [["", "Any mileage"], ["15000", "Under 15,000"], ["30000", "Under 30,000"], ["50000", "Under 50,000"], ["75000", "Under 75,000"], ["100000", "Under 100,000"]];
+const HISTORY = ["Clean title", "No accidents", "One owner", "Service records"];
 const RADII = [["100", "100 mi"], ["250", "250 mi"], ["500", "500 mi"], ["Anywhere", "Anywhere"]];
 const blank = () => ({ condition: "either", make: "", model: "", trim: "", yearMin: "", yearMax: "", maxPrice: "", maxMiles: "", zip: "", radius: "Anywhere",
-  feats: [], out: [], details: "", name: "", email: "", wantsQuote: false, sent: null });
+  feats: [], out: [], details: "", name: "", email: "", wantsQuote: true, cpo: false, history: ["Clean title", "No accidents"], sent: null });
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -39,7 +40,7 @@ function vForm() {
   <div class="f-head">
     <span class="mono beta">Car finder · Beta · Free</span>
     <h1 class="display">Find the<br>exact car.</h1>
-    <p class="dim">Describe it down to the options. We search dealer listings nationwide, check each car against its photos and window sticker, and email you the ones that really match.</p>
+    <p class="dim">Describe it down to the options. We search dealer listings nationwide, check each match against its photos and window sticker, then get the out-the-door price in writing from each dealer.</p>
   </div>
   <div class="f-body">
     <fieldset class="group"><legend>New or used</legend>${seg("condition", [["new", "New"], ["used", "Used or certified"], ["either", "Either"]])}</fieldset>
@@ -53,6 +54,10 @@ function vForm() {
     </div>
     ${used ? `<div class="row2 group">${yearSel("yearMin", "Model years from", "Any")}${yearSel("yearMax", "to", "Any")}</div>
     <div class="field group" style="max-width:280px"><label for="maxMiles">Odometer</label><select id="maxMiles" data-k="maxMiles">${ODO.map(([v, l]) => `<option value="${v}" ${v === String(F.maxMiles) ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
+    ${used ? `<fieldset class="group"><legend>Used or certified</legend><div class="chips">
+      <button type="button" class="chip" data-act="cpo" aria-pressed="${F.cpo}">${F.cpo ? "✓ " : ""}Certified pre-owned only</button>
+      ${HISTORY.map((h) => `<button type="button" class="chip" data-tog="history" data-v="${h}" aria-pressed="${F.history.includes(h)}">${F.history.includes(h) ? "✓ " : ""}${h}</button>`).join("")}
+    </div></fieldset>` : ""}
     <fieldset class="group"><legend>Must-haves</legend><div class="chips">
       ${FEATURES.map((f) => `<button type="button" class="chip" data-tog="feats" data-v="${esc(f)}" aria-pressed="${F.feats.includes(f)}">${F.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
     </div></fieldset>
@@ -70,10 +75,10 @@ function vForm() {
       <div class="field"><label for="femail">Email for your matches</label><input id="femail" type="email" autocomplete="email" data-k="email" value="${esc(F.email)}"></div>
     </div>
     <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
-    <label class="check group"><input type="checkbox" data-k="wantsQuote" ${F.wantsQuote ? "checked" : ""}><span>If we find good matches, also get me written prices from those dealers.</span></label>
+    <label class="check group"><input type="checkbox" data-k="wantsQuote" ${F.wantsQuote ? "checked" : ""}><span>Get each matching dealer's out-the-door price in writing: price, every fee and tax, itemized.</span></label>
     <p class="err" role="alert">${esc(err)}</p>
     <button type="submit" class="btn" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Find my car"} <span aria-hidden="true">→</span></button>
-    <p class="faint small-note" style="margin-top:12px">Free during the beta. We only email you about this search.</p>
+    <p class="faint small-note" style="margin-top:12px">Free during the beta. We only email you about this search. <a class="link" href="/privacy.html">Privacy</a> · <a class="link" href="/terms.html">Terms</a></p>
   </div>`;
 }
 
@@ -127,6 +132,7 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("button,a"); if (!t) return;
   if (t.dataset.set) { F[t.dataset.set] = t.dataset.v; save(); render(); }
   else if (t.dataset.tog) { const k = t.dataset.tog, v = t.dataset.v; F[k] = F[k].includes(v) ? F[k].filter((x) => x !== v) : F[k].concat(v); save(); render(); }
+  else if (t.dataset.act === "cpo") { F.cpo = !F.cpo; save(); render(); }
   else if (t.dataset.act === "again") { F.sent = null; F.trim = ""; F.details = ""; F.feats = []; save(); render(); }
 });
 document.addEventListener("input", (e) => {

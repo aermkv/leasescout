@@ -303,7 +303,7 @@ function vSend() {
   <div class="group" style="gap:14px">
     <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
-    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Spec Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
+    <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Spec Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></span></label>
   </div>`;
 }
 

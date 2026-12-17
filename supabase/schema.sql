@@ -84,6 +84,11 @@ create table if not exists spec_requests (
 );
 alter table spec_requests enable row level security;
 
+-- Added Dec 16: operator inbox token (alerts/confirmations) and finder preferences
+create table if not exists ops_settings (key text primary key, value text not null, updated_at timestamptz not null default now());
+alter table ops_settings enable row level security;
+alter table spec_requests add column if not exists prefs jsonb;
+
 -- Server access (works whether or not "auto-grant API access" was on)
 grant all on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;

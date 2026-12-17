@@ -41,7 +41,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const when = (d) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const STATUS = { requests: ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"], spec_requests: ["new", "searching", "sent", "closed"] };
-let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "";
+let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "", ops = null;
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "x-admin-key": key, "content-type": "application/json", ...(opts.headers || {}) } });
@@ -50,7 +50,7 @@ async function api(path, opts = {}) {
   return j;
 }
 async function load() {
-  try { data = await api("/api/admin/list"); msg = ""; }
+  try { data = await api("/api/admin/list"); msg = ""; ops = await api("/api/admin/ops-connect").catch(() => null); }
   catch (e) { if (e.status === 401) { key = ""; sessionStorage.removeItem("ls-admin"); msg = "That key didn't work."; } else msg = "Couldn't load: " + e.message; }
   render();
 }
@@ -73,7 +73,7 @@ function specCard(s) {
     ["Email", s.email], ["Condition", s.condition], ["Years", s.year_min || s.year_max ? `${s.year_min || "any"}–${s.year_max || "any"}` : ""],
     ["Max price", s.max_price ? "$" + s.max_price.toLocaleString() : ""], ["Max miles", s.max_miles ? s.max_miles.toLocaleString() : ""],
     ["Must-haves", s.must], ["Not these colors", s.colors_out], ["Details", s.details], ["Area", `${s.zip} · ${s.radius === "Anywhere" ? "anywhere" : s.radius + " mi"}`],
-    ["Wants quotes", s.wants_quote ? "Yes" : "No"], ["Request id", s.id]]));
+    ["Used prefs", s.prefs ? [s.prefs.cpo_only ? "Certified only" : "", ...(s.prefs.history || [])].filter(Boolean) : ""], ["Out-the-door prices", s.wants_quote ? "Yes" : "No"], ["Request id", s.id]]));
 }
 function card(table, r, title, details) {
   return `<details class="req" data-id="${r.id}" data-table="${table}"><summary>
@@ -91,7 +91,9 @@ function render() {
   if (!data) { app.innerHTML = `<p class="mono faint">${esc(msg || "Loading…")}</p>`; return; }
   const list = tab === "quotes" ? data.quotes : data.specs;
   const fresh = (l) => l.filter((x) => x.status === "new").length;
-  app.innerHTML = `<div class="tabs"><button class="chip" data-tab="quotes" aria-pressed="${tab === "quotes"}">Quote requests · ${data.quotes.length}${fresh(data.quotes) ? ` (${fresh(data.quotes)} new)` : ""}</button>
+  const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)}</p>`
+    : `<p class="note" style="margin:0 0 18px">Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io →</button> so new requests email you and users get a confirmation.</p>`;
+  app.innerHTML = opsBar + `<div class="tabs"><button class="chip" data-tab="quotes" aria-pressed="${tab === "quotes"}">Quote requests · ${data.quotes.length}${fresh(data.quotes) ? ` (${fresh(data.quotes)} new)` : ""}</button>
     <button class="chip" data-tab="specs" aria-pressed="${tab === "specs"}">Finder requests · ${data.specs.length}${fresh(data.specs) ? ` (${fresh(data.specs)} new)` : ""}</button>
     <button class="chip" data-act="reload">Refresh</button></div>
     ${list.length ? list.map(tab === "quotes" ? quoteCard : specCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
@@ -101,6 +103,7 @@ document.addEventListener("click", async (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.tab) { tab = t.dataset.tab; render(); }
   else if (t.dataset.act === "reload") { load(); }
+  else if (t.dataset.act === "ops") { try { const j = await api("/api/admin/ops-connect", { method: "POST" }); location.href = j.url; } catch (err) { alert("Couldn't start: " + err.message); } }
   else if (t.dataset.act === "save") {
     const box = t.closest(".req"), out = box.querySelector(".saved");
     try {
