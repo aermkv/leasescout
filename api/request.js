@@ -35,7 +35,9 @@ export default handle(async (req, res) => {
     ? { condition: oneOf(b.condition, ["new", "used", "either"], "new"), pay: oneOf(b.pay, ["Cash", "Dealer financing", "My own loan"], "Cash"),
         term_months: b.pay === "Dealer financing" ? parseInt(b.term, 10) || null : null, down: b.pay === "Cash" ? "" : str(b.cashDown, 20),
         trade_in: b.trade === "Yes", trade_car: b.trade === "Yes" ? str(b.tradeCar, 120) : "" }
-    : { months: parseInt(b.months, 10) || 36, miles: str(b.miles, 10), due_at_signing: str(b.down, 20) };
+    : { months: parseInt(b.months, 10) || 36,
+        terms: (Array.isArray(b.terms) ? b.terms : []).concat(/^\d{2}$/.test(b.termOther || "") ? [b.termOther] : []).map((x) => parseInt(x, 10)).filter((x) => x >= 12 && x <= 60).filter((x, i, a) => a.indexOf(x) === i).sort((x, y) => x - y).slice(0, 8),
+        promoted_term: b.promo !== false, miles: str(b.miles, 10), due_at_signing: str(b.down, 20) };
   const row = {
     status: "new", deal_type: type, deal,
     name: str(b.name, 120), email, phone: str(b.phone, 40), updates_by: oneOf(b.updates, ["Email", "Text"], "Email"),

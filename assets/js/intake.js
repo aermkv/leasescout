@@ -19,7 +19,7 @@ const TONES = [
 ];
 
 const blank = () => ({
-  type: "lease", condition: "new", cars: [], months: "36", miles: "10,000", down: "$0",
+  type: "lease", condition: "new", cars: [], months: "36", terms: ["36"], promo: true, termOther: "", miles: "10,000", down: "$0",
   pay: "Dealer financing", term: "60", cashDown: "$5,000", trade: "No", tradeCar: "", custom: {},
   zip: "", radius: "50 mi", timing: "Within a month",
   name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
@@ -31,7 +31,7 @@ let error = "";
 let busy = false;
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; if (/^\d+$/.test(s.radius)) s.radius += " mi"; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; if (!Array.isArray(d.terms)) { s.terms = [s.months || "36"]; s.promo = s.promo !== false; s.termOther = s.termOther || ""; } if (/^\d+$/.test(s.radius)) s.radius += " mi"; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
   return blank();
 }
 function save() {
@@ -199,6 +199,9 @@ function segx(k, opts, suffix) {
   return `<div class="chips" role="radiogroup">${opts.map((o) => `<button type="button" class="chip mono" role="radio" data-act="pick" data-k="${k}" data-v="${esc(o)}" aria-pressed="${!other && o === S[k]}" aria-checked="${!other && o === S[k]}">${esc(o)}${suffix || ""}</button>`).join("")}<button type="button" class="chip mono" role="radio" data-act="other" data-k="${k}" aria-pressed="${!!other}" aria-checked="${!!other}">Other</button></div>
   ${other ? `<div class="field other"><input type="text" inputmode="numeric" id="x-${k}" data-k="${k}" data-fmt="${k}" value="${esc(S[k])}" placeholder="${f.ph}" aria-label="${f.unit}" autocomplete="off"><span class="mono faint">${f.unit}</span></div>` : ""}`;
 }
+const TERMS = ["24", "30", "36", "39", "42", "48"];
+const termList = () => [...new Set([...S.terms, ...(/^\d{2}$/.test(S.termOther) ? [S.termOther] : [])])].sort((a, b) => a - b);
+const termsText = () => { const l = termList(); return (l.length ? l.join(" / ") + " mo" : "") + (S.promo ? (l.length ? " + " : "") + "dealer's promoted term" : ""); };
 function vArea() {
   const buy = S.type === "buy";
   const terms = buy ? `
@@ -207,7 +210,12 @@ function vArea() {
   ${S.pay !== "Cash" ? `<fieldset class="group"><legend>Down payment</legend>${segx("cashDown", ["$0", "$2,500", "$5,000", "$10,000"])}</fieldset>` : ""}
   <fieldset class="group"><legend>Trading a car in?</legend>${seg("trade", ["No", "Yes"], S.trade)}
     ${S.trade === "Yes" ? `<div class="field"><label for="tradeCar">Year, make, model and miles <small>optional</small></label><input id="tradeCar" type="text" data-k="tradeCar" value="${esc(S.tradeCar)}" placeholder="e.g. 2019 Honda Accord, 62,000 mi" autocomplete="off"></div>` : ""}</fieldset>` : `
-  <fieldset class="group"><legend>Lease length (months)</legend>${segx("months", ["24", "30", "36", "39", "42", "48"])}</fieldset>
+  <fieldset class="group"><legend>Lease lengths · pick any you'd consider</legend><div class="chips">
+    ${TERMS.map((m) => `<button type="button" class="chip mono" data-act="term" data-v="${m}" aria-pressed="${S.terms.includes(m)}">${S.terms.includes(m) ? "✓ " : ""}${m} mo</button>`).join("")}
+    <button type="button" class="chip" data-act="promo" aria-pressed="${!!S.promo}">${S.promo ? "✓ " : ""}Dealer's promoted term</button>
+  </div>
+  <div class="field other" style="margin-top:10px"><input type="text" inputmode="numeric" id="x-termOther" data-k="termOther" value="${esc(S.termOther)}" placeholder="Another length, e.g. 27" aria-label="Another lease length in months" autocomplete="off"><span class="mono faint">months</span></div>
+  ${S.promo ? `<p class="dim" style="font-size:13px;margin:8px 0 0">Brands put their best lease deals on one term, often 36 or 39 months. We'll also ask each dealer for that offer if it's different.</p>` : ""}</fieldset>
   <fieldset class="group"><legend>Miles per year</legend>${segx("miles", ["7,500", "10,000", "12,000", "15,000"])}</fieldset>
   <fieldset class="group"><legend>Cash due at signing</legend>${segx("down", ["$0", "$2,000", "$5,000"])}</fieldset>`;
   return head(4, buy ? "Payment & area" : "Terms & area", buy ? "Dealers quote the out-the-door price: car, fees and tax, so the numbers compare like for like." : "Every dealer is asked for these exact terms, so the numbers compare like for like. Tap Other to type your own.") + terms + `
@@ -217,7 +225,7 @@ function vArea() {
 }
 
 function termsLine() {
-  if (S.type !== "buy") return `${S.months || "?"} mo · ${S.miles || "?"} mi/yr · ${S.down || "?"} at signing`;
+  if (S.type !== "buy") return `${termsText() || "?"} · ${S.miles || "?"} mi/yr · ${S.down || "?"} at signing`;
   const pay = S.pay === "Dealer financing" ? `Financing ${S.term || "?"} mo, ${S.cashDown || "?"} down` : S.pay === "My own loan" ? `Own loan, ${S.cashDown || "?"} down` : "Cash";
   return [CONDITIONS.find((c) => c[0] === S.condition)[1], pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
 }
@@ -234,10 +242,13 @@ function previewText() {
     if (t === "business") return `Hi Andres,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
     return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
   }
-  const terms = `${S.months}-month, ${S.miles}-mile`;
-  if (t === "brief") return `Hi Andres,\nBest ${S.months} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing? Itemized in the email, please.\n${n}`;
-  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on the ${car}${stock}: ${S.months} months, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
-  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing? Itemized would be great.\nThanks,\n${n}`;
+  const l = termList(), andList = (a, w) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " " + w + " " + a[a.length - 1], mo = l.length ? andList(l, "and") + "-month" : "";
+  const promoAsk = S.promo ? (l.length ? ", plus your best promoted term if it's different" : "") : "";
+  const terms = mo ? `${mo}, ${S.miles}-mile` : `${S.miles}-mile`;
+  const termWord = mo ? mo + " " : "";
+  if (t === "brief") return `Hi Andres,\nBest ${l.length ? l.join("/") + " mo" : "promoted-term"} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing${promoAsk}? Itemized in the email, please.\n${n}`;
+  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on the ${car}${stock}: ${l.length ? andList(l, "or") + " months" : "your best promoted term"}, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}${promoAsk}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
+  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing${promoAsk}? Itemized would be great.\nThanks,\n${n}`;
 }
 
 function vSend() {
@@ -328,7 +339,8 @@ function check(step) {
       if (S.pay === "Dealer financing" && !(n(S.term) >= 12 && n(S.term) <= 96)) return "Loan length should be between 12 and 96 months.";
       if (S.pay !== "Cash" && !S.cashDown) return "Add a down payment, even if it's $0.";
     } else {
-      if (!(n(S.months) >= 12 && n(S.months) <= 60)) return "Lease length should be between 12 and 60 months.";
+      if (S.termOther && !(n(S.termOther) >= 12 && n(S.termOther) <= 60)) return "Lease length should be between 12 and 60 months.";
+      if (!termList().length && !S.promo) return "Pick at least one lease length, or the dealer's promoted term.";
       if (!(n(S.miles) >= 5000 && n(S.miles) <= 30000)) return "Miles per year should be between 5,000 and 30,000.";
       if (!S.down) return "Add the cash due at signing, even if it's $0.";
     }
@@ -408,6 +420,8 @@ app.addEventListener("click", (e) => {
     pick = { make: pick.make, model: "", other: "" }; error = "";
   }
   else if (a === "rm") { S.cars = S.cars.filter((c) => c.id !== id); }
+  else if (a === "term") { S.terms = S.terms.includes(v) ? S.terms.filter((x) => x !== v) : S.terms.concat(v); S.months = termList()[0] || S.months; error = ""; }
+  else if (a === "promo") { S.promo = !S.promo; error = ""; }
   else if (a === "pkg" && car) { car.pkgs = (car.pkgs || []).includes(v) ? car.pkgs.filter((x) => x !== v) : (car.pkgs || []).concat(v); }
   else if (a === "feat" && car) { car.feats = car.feats.includes(v) ? car.feats.filter((x) => x !== v) : car.feats.concat(v); }
   else if (a === "out" && car) { car.out = car.out.includes(v) ? car.out.filter((x) => x !== v) : car.out.concat(v); }
@@ -442,6 +456,7 @@ app.addEventListener("input", (e) => {
     if (error) { error = ""; const er = document.querySelector(".err"); if (er) er.textContent = ""; }
     if (t.type === "checkbox") S[t.dataset.k] = t.checked;
     else if (t.dataset.k === "zip") { t.value = t.value.replace(/\D/g, "").slice(0, 5); S.zip = t.value; }
+    else if (t.dataset.k === "termOther") { t.value = t.value.replace(/\D/g, "").slice(0, 2); S.termOther = t.value; S.months = termList()[0] || S.months; }
     else if (t.dataset.fmt) { const v = FMT[t.dataset.fmt].clean(t.value); if (v !== t.value) { t.value = v; t.setSelectionRange(v.length, v.length); } S[t.dataset.k] = v; }
     else S[t.dataset.k] = t.value;
     save(); $("#summary").innerHTML = vSummary();

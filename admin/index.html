@@ -60,7 +60,7 @@ const carLine = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model,
 function quoteCard(q) {
   const d = q.deal || {};
   const terms = q.deal_type === "buy" ? [d.condition, d.pay, d.term_months && d.term_months + " mo", d.down && d.down + " down", d.trade_in && "trade-in: " + (d.trade_car || "yes")].filter(Boolean).join(" · ")
-    : `${q.months} mo · ${q.miles} mi/yr · ${q.due_at_signing} at signing`;
+    : `${d.terms && d.terms.length ? d.terms.join("/") : q.months} mo${d.promoted_term ? " + dealer's promoted term" : ""} · ${q.miles} mi/yr · ${q.due_at_signing} at signing`;
   return card("requests", q, `${q.deal_type === "buy" ? "Buy" : "Lease"} · ${(q.cars || []).map((c) => c.model === "Other" ? c.other : c.model).join(", ")}`, kv([
     ["Email", q.email], ["Phone", q.phone], ["Updates by", q.updates_by], ["Terms", terms],
     ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
