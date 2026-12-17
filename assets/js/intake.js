@@ -31,7 +31,7 @@ let error = "";
 let busy = false;
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; if (!Array.isArray(d.terms)) { s.terms = [s.months || "36"]; s.promo = s.promo !== false; s.termOther = s.termOther || ""; } if (/^\d+$/.test(s.radius)) s.radius += " mi"; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.cars) { const s = Object.assign(blank(), d); s.custom = s.custom || {}; if (!Array.isArray(d.terms)) { s.terms = [s.months || "36"]; s.promo = s.promo !== false; s.termOther = s.termOther || ""; } if (/^\d+$/.test(s.radius)) s.radius += " mi"; s.condition = "new"; s.maxStep = Math.max(s.maxStep || 0, s.step || 0); return s; } } catch (e) {}
   return blank();
 }
 function save() {
@@ -56,10 +56,9 @@ function vType() {
   return head(1, "Leasing or buying?", "Nothing goes to a dealer until you confirm on the last step. About two minutes.") + `
   <div class="choices group" role="group" aria-label="Leasing or buying">
     <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${!buy}"><span class="mono">${!buy ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">New cars. Fixed term and monthly payment. Hand it back or buy it out at the end.</span></span></button>
-    <button type="button" class="choice" data-act="type" data-v="buy" aria-pressed="${buy}"><span class="mono">${buy ? "Selected" : "Buy"}</span><span><span class="t">Buy</span><br><span class="d">New or used, cash or financed. Dealers quote the out-the-door price.</span></span></button>
+    <button type="button" class="choice" data-act="type" data-v="buy" aria-pressed="${buy}"><span class="mono">${buy ? "Selected" : "Buy"}</span><span><span class="t">Buy</span><br><span class="d">New cars, cash or financed. Dealers quote the out-the-door price.</span></span></button>
   </div>
-  ${buy ? `<fieldset class="group"><legend>New or used?</legend><div class="chips" role="radiogroup">${CONDITIONS.map(([v, l]) => `<button type="button" class="chip" role="radio" data-act="set" data-k="condition" data-v="${v}" aria-pressed="${S.condition === v}" aria-checked="${S.condition === v}">${l}</button>`).join("")}</div></fieldset>` : ""}
-  <p class="dim" style="font-size:14px">Looking for one specific car? <a class="link" href="/find/">Search dealer inventory nationwide →</a></p>`;
+  <p class="dim" style="font-size:14px">Shopping used or certified, or need one exact spec? <a class="link" href="/find/">Try the car finder →</a></p>`;
 }
 
 function vCars() {
@@ -179,7 +178,7 @@ function pkgField(c) {
 const NOW = new Date().getFullYear() + 1;
 const YEARS = ["", ...Array.from({ length: 12 }, (_, i) => NOW - i)];
 const ODO = [["", "Any mileage"], ["15000", "Under 15,000 mi"], ["30000", "Under 30,000 mi"], ["50000", "Under 50,000 mi"], ["75000", "Under 75,000 mi"]];
-const usedOk = () => S.type === "buy" && S.condition !== "new";
+const usedOk = () => false; // quotes are new cars only for now; used/certified lives in the finder
 
 function seg(name, opts, val, suffix) {
   return `<div class="chips" role="radiogroup">${opts.map((o) => `<button type="button" class="chip mono" role="radio" data-act="set" data-k="${name}" data-v="${esc(o)}" aria-pressed="${o === val}" aria-checked="${o === val}">${esc(o)}${suffix || ""}</button>`).join("")}</div>`;
@@ -227,7 +226,7 @@ function vArea() {
 function termsLine() {
   if (S.type !== "buy") return `${termsText() || "?"} · ${S.miles || "?"} mi/yr · ${S.down || "?"} at signing`;
   const pay = S.pay === "Dealer financing" ? `Financing ${S.term || "?"} mo, ${S.cashDown || "?"} down` : S.pay === "My own loan" ? `Own loan, ${S.cashDown || "?"} down` : "Cash";
-  return [CONDITIONS.find((c) => c[0] === S.condition)[1], pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
+  return ["New", pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
 }
 function previewText() {
   const c = S.cars[0];
@@ -477,7 +476,7 @@ try {
       S.cars.push({ id: uid(), make: h.make, model: h.model, other: "", trim: h.trim || "", year: h.year || "", vin: h.vin || "", img: h.img || "",
         listing: { price: h.price || "", dealer: h.dealer || "", city: h.city || "", url: h.url || "", dist: h.dist || "" }, drive: "No preference", feats: h.feats || [], out: h.out || [] });
     }
-    if (h.condition && h.condition !== "new") { S.type = "buy"; S.condition = "used"; }
+    S.condition = "new";
     S.step = 1; S.maxStep = Math.max(S.maxStep || 0, 1); save();
   }
 } catch (e) {}

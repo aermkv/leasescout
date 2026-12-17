@@ -32,7 +32,7 @@ export default handle(async (req, res) => {
   const sender = oneOf(b.sender, ["scout", "gmail"], "scout");
   const type = oneOf(b.type, ["lease", "buy"], "lease");
   const deal = type === "buy"
-    ? { condition: oneOf(b.condition, ["new", "used", "either"], "new"), pay: oneOf(b.pay, ["Cash", "Dealer financing", "My own loan"], "Cash"),
+    ? { condition: "new", pay: oneOf(b.pay, ["Cash", "Dealer financing", "My own loan"], "Cash"),
         term_months: b.pay === "Dealer financing" ? parseInt(b.term, 10) || null : null, down: b.pay === "Cash" ? "" : str(b.cashDown, 20),
         trade_in: b.trade === "Yes", trade_car: b.trade === "Yes" ? str(b.tradeCar, 120) : "" }
     : { months: parseInt(b.months, 10) || 36,
