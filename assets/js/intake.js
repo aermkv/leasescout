@@ -48,7 +48,7 @@ const photo = (c) => PHOTOS[c.make + "|" + c.model];
 
 // ---------- step views ----------
 function head(n, title, text) {
-  return `<div class="step-head"><div class="mono faint">${String(n).padStart(2, "0")} / 05</div><h1 id="step-title" tabindex="-1">${title}</h1>${text ? `<p>${text}</p>` : ""}</div>`;
+  return `<div class="step-head"><div class="crumb">${n > 1 ? `<button type="button" class="back" data-act="back"><span aria-hidden="true">←</span> Back</button>` : ""}<span class="mono faint">${String(n).padStart(2, "0")} / 05</span></div><h1 id="step-title" tabindex="-1">${title}</h1>${text ? `<p>${text}</p>` : ""}</div>`;
 }
 
 function vType() {
@@ -343,14 +343,23 @@ function summaryRows() {
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];
 }
-const editBtn = (i) => !S.submitted && i !== S.step ? `<button type="button" class="edit" data-act="goto" data-v="${i}">Edit</button>` : "";
-function vSummary() {
-  return `<h2>Your request</h2><dl>${summaryRows().map(([k, v, i]) => `<div><dt>${k}${editBtn(i)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+const STEP_TITLES = () => ["Lease or buy", "Cars", "Features & colors", S.type === "buy" ? "Payment & area" : "Terms & area", "Send"];
+function stepList() {
+  const rows = summaryRows(), titles = STEP_TITLES(), done = !!S.submitted;
+  return `<ol class="steps">${titles.map((t, i) => {
+    const cur = !done && i === S.step, open = !done && !cur && i <= (S.maxStep || 0);
+    const st = cur ? "cur" : open ? "open" : done || i < S.step ? "past" : "later";
+    const items = rows.filter((r) => r[2] === i);
+    const body = items.map(([k, v]) => `<div>${items.length > 1 ? `<dt>${k}</dt>` : ""}<dd>${esc(v)}</dd></div>`).join("");
+    return `<li class="${st}"${open ? ` data-act="goto" data-v="${i}"` : ""}${cur ? ` aria-current="step"` : ""}>
+      <${open ? `button type="button" data-act="goto" data-v="${i}"` : "div"} class="sh"><span class="n">${String(i + 1).padStart(2, "0")}</span><span class="t">${t}</span>${open ? `<span class="go">Edit</span>` : cur ? `<span class="go">Now</span>` : ""}</${open ? "button" : "div"}>
+      ${i <= Math.max(S.maxStep || 0, S.step) || done ? `<dl>${body}</dl>` : ""}</li>`;
+  }).join("")}</ol>`;
 }
+function vSummary() { return `<h2>Your request</h2>${stepList()}`; }
 function vMini() {
   if (S.submitted || (S.step === 0 && !S.maxStep)) return "";
-  return `<details class="mini"><summary><span class="mono">Your request</span><span class="dim">${esc(S.cars.length ? S.cars.length + " car" + (S.cars.length > 1 ? "s" : "") + " · " : "")}${esc(termsLine())}</span></summary>
-    <dl>${summaryRows().map(([k, v, i]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd>${editBtn(i)}</div>`).join("")}</dl></details>`;
+  return `<details class="mini"><summary><span class="mono">Step ${S.step + 1} of 5 · ${STEP_TITLES()[S.step]}</span><span class="dim">${esc(S.cars.length ? S.cars.length + " car" + (S.cars.length > 1 ? "s" : "") + " · " : "")}${esc(termsLine())}</span></summary>${stepList()}</details>`;
 }
 
 // ---------- validation ----------
@@ -426,7 +435,7 @@ app.addEventListener("click", (e) => {
   const car = id && S.cars.find((c) => c.id === id);
   if (a === "next") return go(1);
   if (a === "back") return go(-1);
-  if (a === "type") { S.type = v; }
+  if (a === "type") { S.type = v; return go(1); }
   else if (a === "goto") { const i = +v; if (true) { if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); render(true); return; } } } error = ""; S.step = i; save(); render(true); return; } }
   else if (a === "pick") { S[b.dataset.k] = v; S.custom[b.dataset.k] = false; error = ""; }
   else if (a === "other") { if (!S.custom[b.dataset.k]) { S.custom[b.dataset.k] = true; S[b.dataset.k] = ""; } save(); render(); const x = $("#x-" + b.dataset.k); if (x) x.focus(); return; }
