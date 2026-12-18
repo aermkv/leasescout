@@ -404,14 +404,33 @@ function render(focus) {
   if (focus) { const t = $("#step-title"); if (t) { t.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
 }
 
+// ---------- step transitions ----------
+// Old step slides and fades out one way, the new one slides in from the other side.
+let moving = false;
+function swap(dir, apply) {
+  const el = $("#app");
+  if (!dir || !el.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) { apply(); return; }
+  const d = Math.min(window.innerWidth * 0.35, 420) * (dir > 0 ? 1 : -1);
+  moving = true;
+  el.animate([{ opacity: 1, transform: "translateX(0)" }, { opacity: 0, transform: `translateX(${-d}px)` }],
+    { duration: 220, easing: "cubic-bezier(.55,0,1,.45)", fill: "forwards" }).finished.then(() => {
+    apply();
+    el.getAnimations().forEach((a) => a.cancel());
+    return el.animate([{ opacity: 0, transform: `translateX(${d}px)` }, { opacity: 1, transform: "translateX(0)" }],
+      { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" }).finished;
+  }).catch(() => {}).finally(() => { moving = false; });
+}
+
 // ---------- actions ----------
 function go(delta) {
+  if (moving) return;
   if (delta > 0) { const m = check(STEPS[S.step]); if (m) { error = m; render(); return; } }
   error = "";
   if (delta > 0 && S.step === STEPS.length - 1) return submit();
+  const from = S.step;
   S.step = Math.max(0, Math.min(STEPS.length - 1, S.step + delta));
   S.maxStep = Math.max(S.maxStep || 0, S.step);
-  save(); render(true);
+  save(); swap(S.step - from, () => render(true));
 }
 
 async function submit() {
@@ -436,7 +455,12 @@ app.addEventListener("click", (e) => {
   if (a === "next") return go(1);
   if (a === "back") return go(-1);
   if (a === "type") { S.type = v; return go(1); }
-  else if (a === "goto") { const i = +v; if (true) { if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); render(true); return; } } } error = ""; S.step = i; save(); render(true); return; } }
+  else if (a === "goto") {
+    if (moving) return;
+    const i = +v, from = S.step;
+    if (i > S.step) { for (let k = S.step; k < i; k++) { const m = check(STEPS[k]); if (m) { S.step = k; error = m; save(); swap(k - from, () => render(true)); return; } } }
+    error = ""; S.step = i; save(); swap(i - from, () => render(true)); return;
+  }
   else if (a === "pick") { S[b.dataset.k] = v; S.custom[b.dataset.k] = false; error = ""; }
   else if (a === "other") { if (!S.custom[b.dataset.k]) { S.custom[b.dataset.k] = true; S[b.dataset.k] = ""; } save(); render(); const x = $("#x-" + b.dataset.k); if (x) x.focus(); return; }
   else if (a === "set") {
