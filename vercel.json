@@ -70,7 +70,7 @@
   "rewrites": [
     {
       "source": "/r/:k",
-      "destination": "/r/index.html"
+      "destination": "/r"
     }
   ]
 }
