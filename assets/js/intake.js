@@ -327,6 +327,7 @@ function vDone() {
       <li><span class="w">Days 1–3</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
       <li><span class="w">About day 4</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
     </ol>
+    ${r.view ? `<div class="note" style="display:grid;gap:12px"><span>Your request has its own page: every dealer we contact, every offer and how each one grades. The link is in your confirmation email too.</span><a class="btn" href="${esc(r.view)}" style="justify-self:start">Track your request <span aria-hidden="true">→</span></a></div>` : ""}
     <button type="button" class="link" data-act="restart">Start another request</button></div>`;
 }
 
@@ -440,7 +441,7 @@ async function submit() {
     const r = await fetch("/api/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.id) throw new Error(j.error || "The server didn't accept the request.");
-    S.submitted = { id: j.id, token: j.token || "", connectUrl: j.connectUrl || "", at: new Date().toISOString() };
+    S.submitted = { id: j.id, token: j.token || "", connectUrl: j.connectUrl || "", view: j.view || "", at: new Date().toISOString() };
     busy = false; error = ""; save(); render(true);
   } catch (e) {
     busy = false; error = "Couldn't send just now (" + e.message + "). Your answers are saved on this device; try again in a minute."; render();

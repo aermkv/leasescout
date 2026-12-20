@@ -41,6 +41,24 @@ export async function db(path, { method = "GET", body, prefer } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// Supabase Storage (private "offers" bucket) with the same server key.
+export async function storage(path, { method = "GET", body, type, json } = {}) {
+  const base = env("SUPABASE_URL").replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+  const k = env("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(`${base}/storage/v1/${path}`, {
+    method,
+    headers: { apikey: k, ...(k.startsWith("eyJ") ? { authorization: `Bearer ${k}` } : {}), ...(json ? { "content-type": "application/json" } : type ? { "content-type": type, "x-upsert": "false" } : {}) },
+    body: json ? JSON.stringify(json) : body
+  });
+  const text = await r.text();
+  if (!r.ok) throw Object.assign(new Error(`Storage error ${r.status}: ${text.slice(0, 200)}`), { status: 502 });
+  return text ? JSON.parse(text) : null;
+}
+
+// Read-only link to a user's request page: /r/<id>.<token>
+export const viewToken = (id) => sign("view:" + id);
+export const viewUrl = (id) => `${siteUrl()}/r/${id}.${viewToken(id)}`;
+
 // Short HMAC tokens tie a browser to the request it created (for Gmail connect and sender changes).
 export const sign = (value) => crypto.createHmac("sha256", env("APP_SECRET")).update(String(value)).digest("base64url").slice(0, 32);
 export const verify = (value, token) => {

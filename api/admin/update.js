@@ -3,7 +3,8 @@ import { handle, send, readJson, db, isAdmin } from "../_lib.js";
 
 const STATUS = {
   requests: ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"],
-  spec_requests: ["new", "searching", "sent", "closed"]
+  spec_requests: ["new", "searching", "sent", "closed"],
+  grade_requests: ["new", "reviewed", "closed"]
 };
 export default handle(async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "Use POST" });
@@ -13,6 +14,7 @@ export default handle(async (req, res) => {
   const patch = {};
   if (b.status !== undefined) { if (!STATUS[b.table].includes(b.status)) return send(res, 400, { error: "Bad status" }); patch.status = b.status; }
   if (b.notes !== undefined) patch.notes = String(b.notes).slice(0, 5000);
+  if (b.user_note !== undefined && b.table === "requests") patch.user_note = String(b.user_note).slice(0, 2000);
   if (!Object.keys(patch).length) return send(res, 400, { error: "Nothing to change" });
   const [row] = await db(`${b.table}?id=eq.${b.id}`, { method: "PATCH", body: patch, prefer: "return=representation" });
   send(res, 200, { ok: true, row });

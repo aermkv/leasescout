@@ -1,6 +1,6 @@
 // POST /api/request — saves an intake submission. Returns { id, token, connectUrl? }.
 import { sendOps } from "./_mail.js";
-import { handle, send, readJson, db, sign, siteUrl, env } from "./_lib.js";
+import { handle, send, readJson, db, sign, siteUrl, env, viewUrl } from "./_lib.js";
 
 const str = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
@@ -61,7 +61,7 @@ export default handle(async (req, res) => {
     ops && sendOps({ to: ops, replyTo: row.email, subject: `New ${type} request: ${carsTxt} (${row.zip})`,
       text: `${row.name} <${row.email}>${row.phone ? " · " + row.phone : ""}\n${type === "buy" ? "Buy" : "Lease"} · ${carsTxt}\nZIP ${row.zip} · ${row.radius_mi ? "within " + row.radius_mi + " mi" : "anywhere"} · ${row.timing}\nSender: ${sender}\n\nOpen: ${siteUrl()}/admin/` }),
     sendOps({ to: row.email, replyTo: ops || undefined, subject: "We got your request — Spec Scout",
-      text: `Hi ${row.name.split(" ")[0]},\n\nThanks for trying Spec Scout. We have your ${type} request for the ${carsTxt}.\n\nWhat happens next:\n1. We confirm trims, incentives and availability.\n2. We ask dealers near ${row.zip} for written, itemized quotes on the same terms${sender === "gmail" ? ", from your Gmail with you copied" : ", with you copied on every email"}.\n3. Once a few quotes are in, we line them up side by side and push the best ones down.\n\nNothing is signed or committed without you. Reply to this email with any questions or changes.\n\nSpec Scout\n${siteUrl()}` })
+      text: `Hi ${row.name.split(" ")[0]},\n\nThanks for trying Spec Scout. We have your ${type} request for the ${carsTxt}.\n\nWhat happens next:\n1. We confirm trims, incentives and availability.\n2. We ask dealers near ${row.zip} for written, itemized quotes on the same terms${sender === "gmail" ? ", from your Gmail with you copied" : ", with you copied on every email"}.\n3. Once a few quotes are in, we line them up side by side and push the best ones down.\n\nFollow along here (dealers contacted, offers and how each one grades):\n${viewUrl(saved.id)}\n\nNothing is signed or committed without you. Reply to this email with any questions or changes.\n\nSpec Scout\n${siteUrl()}` })
   ]);
-  send(res, 201, { id: saved.id, token, connectUrl });
+  send(res, 201, { id: saved.id, token, connectUrl, view: viewUrl(saved.id) });
 });

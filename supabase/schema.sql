@@ -92,3 +92,36 @@ alter table spec_requests add column if not exists prefs jsonb;
 -- Server access (works whether or not "auto-grant API access" was on)
 grant all on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- Added Dec 20: dealer offers (graded), the user's request page, and the standalone deal grader
+create table if not exists offers (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  request_id uuid not null references requests(id) on delete cascade,
+  dealer text not null, dealer_city text, car text,
+  stage text not null default 'contacted',       -- contacted · replied · quoted · negotiating · final · passed
+  offer jsonb, grade jsonb,
+  note text,                                     -- shown to the user on their request page
+  visible boolean not null default true
+);
+create index if not exists offers_request on offers(request_id);
+alter table offers enable row level security;
+alter table requests add column if not exists user_note text;   -- message to the user on their request page
+
+create table if not exists grade_requests (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  status text not null default 'new',            -- new · reviewed · closed
+  name text, email text, car text, dealer text, zip text,
+  offer jsonb, grade jsonb, details text,
+  file_path text, file_name text,
+  notes text, source text, user_agent text
+);
+alter table grade_requests enable row level security;
+
+-- Private bucket for uploaded offer sheets (only the server can read it)
+insert into storage.buckets (id, name, public) values ('offers', 'offers', false) on conflict (id) do nothing;
+
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;

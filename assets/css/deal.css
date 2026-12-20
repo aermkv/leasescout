@@ -1,0 +1,116 @@
+/* Request page (/r/), deal grader (/grade) and graded offers in /admin. */
+.page{padding:32px var(--pad) 80px;max-width:1180px;margin:0 auto}
+.h1{font-family:var(--display);font-stretch:75%;font-weight:800;text-transform:uppercase;font-size:clamp(36px,7vw,64px);line-height:.95;max-width:20ch}
+.hero{display:grid;gap:14px;margin:12px 0 36px}
+.lede{color:var(--dim);font-size:17px;max-width:58ch}
+.demo{border:1px dashed var(--signal);color:var(--signal);padding:10px 14px;margin-bottom:20px;font-size:10px;line-height:1.6}
+
+/* progress */
+.track{display:grid;gap:0;margin:0 0 32px;border-top:1px solid var(--line)}
+.track li{display:grid;grid-template-columns:22px 1fr;column-gap:12px;padding:14px 0;border-bottom:1px solid var(--line);color:var(--faint)}
+.track li b{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:500}
+.track li>span:last-child{grid-column:2;font-size:13px}
+.track .dot{grid-row:span 2;width:12px;height:12px;border:1px solid var(--line2);margin-top:2px}
+.track li.done{color:var(--dim)} .track li.done .dot{background:var(--paper);border-color:var(--paper)}
+.track li.cur{color:var(--paper)} .track li.cur .dot{background:var(--signal);border-color:var(--signal);box-shadow:0 0 0 4px rgba(255,138,61,.18)}
+.track li.cur b{color:var(--signal)}
+@media (min-width:860px){
+  .track{grid-template-columns:repeat(5,1fr);border-top:0;gap:4px}
+  .track li{grid-template-columns:1fr;border-bottom:0;border-top:3px solid var(--line);padding:14px 14px 0 0;row-gap:6px}
+  .track .dot{display:none}
+  .track li>span:last-child{grid-column:1}
+  .track li.done{border-top-color:var(--paper)} .track li.cur{border-top-color:var(--signal)}
+}
+.note-us{border-left:3px solid var(--signal);background:var(--raise);padding:16px 20px;margin:0 0 40px;display:grid;gap:8px;max-width:760px}
+.note-us .mono{color:var(--signal)}
+.note-us p{font-size:16px;line-height:1.55}
+
+.sec{margin:0 0 48px}
+.sec-h{display:grid;gap:8px;margin-bottom:18px}
+.sec-h p{max-width:62ch;font-size:14px}
+.empty{color:var(--dim);border:1px dashed var(--line2);padding:20px}
+
+/* grade badge */
+.gbadge{display:inline-grid;place-items:center;width:34px;height:34px;flex:none;font-family:var(--display);font-stretch:75%;font-weight:900;font-size:20px;color:var(--ink);background:var(--faint)}
+.gbadge.big{width:52px;height:52px;font-size:32px}
+.gbadge.gA{background:#7CD39A} .gbadge.gB{background:#B9DE7A} .gbadge.gC{background:#F2CF63} .gbadge.gD{background:#FFA05C} .gbadge.gF{background:#FF7A6B}
+.gbadge.none{background:transparent;color:var(--faint);border:1px solid var(--line2)}
+
+/* comparison table */
+.cmp-wrap{overflow-x:auto;border:1px solid var(--line2);-webkit-overflow-scrolling:touch}
+.cmp{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
+.cmp th,.cmp td{padding:12px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.cmp td small,.cmp th small{display:block;color:var(--faint);font-size:12px;margin-top:2px}
+.cmp .rowh{position:sticky;left:0;z-index:1;background:var(--ink);font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:400;width:150px;min-width:130px}
+.cmp thead th{border-bottom:1px solid var(--line2);vertical-align:bottom;font-weight:400}
+.cmp .best{background:rgba(124,211,154,.06)}
+.cmp thead th.best{box-shadow:inset 0 3px 0 var(--ok)}
+.cmp .big{font-family:var(--display);font-stretch:80%;font-weight:800;font-size:24px;line-height:1}
+.ohead{display:flex;gap:12px;align-items:center;margin-top:10px}
+.ohead div b{display:block;font-size:15px}
+.ohead div span{display:block;color:var(--dim);font-size:12px;line-height:1.35}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:3px 7px;background:var(--ok);color:var(--ink)}
+.tag.ghost{background:none;color:var(--faint);padding-left:0}
+.flag{color:var(--err)}
+
+/* why this grade */
+.whys{display:grid;gap:8px;margin-top:14px}
+.why{border:1px solid var(--line2);background:var(--raise)}
+.why>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:12px 14px;font-size:14px}
+.why>summary::-webkit-details-marker{display:none}
+.why[open]>summary .mono{color:var(--paper)}
+.findings{display:grid;gap:10px;padding:4px 16px 16px}
+.findings li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:14px;line-height:1.5}
+.findings i{font-style:normal;font-family:var(--mono);font-size:12px;width:20px;height:20px;display:grid;place-items:center;margin-top:1px}
+.findings .good i{background:rgba(124,211,154,.18);color:var(--ok)}
+.findings .warn i{background:rgba(242,207,99,.18);color:#F2CF63}
+.findings .bad i{background:rgba(255,122,107,.18);color:var(--err)}
+.findings .info i{color:var(--faint)}
+.asks{margin:0 16px 16px;padding:14px 16px;border:1px solid var(--line2);display:grid;gap:8px}
+.asks .mono{color:var(--signal)}
+.asks ul{display:grid;gap:6px;padding-left:18px;list-style:disc;font-size:14px}
+.onote{color:var(--dim);font-size:13px;margin:0 16px 16px}
+
+/* dealers */
+.dealers{border-top:1px solid var(--line)}
+.dealers li{display:grid;grid-template-columns:112px 1fr auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.dn{display:grid;gap:2px;min-width:0}
+.dn b{font-size:15px} .dn span{color:var(--dim);font-size:13px}
+.dn .onote{margin:4px 0 0;color:var(--faint)}
+.pill{justify-self:start;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border:1px solid var(--line2);color:var(--dim)}
+.pill.quoted,.pill.final{border-color:var(--ok);color:var(--ok)}
+.pill.negotiating{border-color:var(--signal);color:var(--signal)}
+.pill.passed{color:var(--faint);text-decoration:line-through}
+@media (max-width:560px){.dealers li{grid-template-columns:1fr auto}.dealers .pill{grid-column:1/-1}}
+
+.ask{display:grid;border-top:1px solid var(--line);max-width:760px}
+.ask>div{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ask dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding-top:3px}
+.ask dd{margin:0;display:grid;gap:2px;font-size:14px}
+.ask dd span{color:var(--dim);font-size:13px}
+.foot{border-top:1px solid var(--line);padding-top:24px;display:grid;gap:8px;color:var(--dim);font-size:14px;max-width:760px}
+
+/* grader */
+.gr{display:grid;gap:32px}
+@media (min-width:1000px){.gr{grid-template-columns:minmax(0,1fr) 420px;align-items:start}.gr .result{position:sticky;top:24px}}
+.fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+@media (min-width:700px){.fgrid{grid-template-columns:repeat(3,1fr)}}
+.fgrid .field.wide{grid-column:1/-1}
+.fgrid .field{align-content:end}
+.result{border:1px solid var(--line2);background:var(--raise);padding:22px;display:grid;gap:16px}
+.result .top{display:flex;gap:16px;align-items:center}
+.result .top b{font-family:var(--display);font-stretch:75%;font-weight:800;text-transform:uppercase;font-size:26px;line-height:1}
+.result .top div span{display:block;color:var(--dim);font-size:13px;margin-top:4px}
+.result .findings,.result .asks{padding:0;margin:0}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin:0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.metrics div{display:grid;gap:2px}
+.metrics dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.metrics dd{margin:0;font-family:var(--display);font-stretch:80%;font-weight:800;font-size:22px}
+.drop{border:1px dashed var(--line2);padding:18px;display:grid;gap:6px;cursor:pointer;text-align:left;background:none;width:100%}
+.drop:hover,.drop.over{border-color:var(--paper)}
+.drop b{font-size:15px} .drop span{color:var(--dim);font-size:13px}
+.cmp td,.cmp thead th:not(.rowh){min-width:200px}
+@media (max-width:600px){.cmp .rowh{width:96px;min-width:96px;padding-right:8px}.cmp th,.cmp td{padding:10px 12px}}
+.gfloat{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:12px;padding:10px 14px;background:rgba(22,24,26,.96);border:1px solid var(--line2);text-decoration:none;font-size:14px;backdrop-filter:blur(8px)}
+.gfloat .mono{margin-left:auto;color:var(--signal);font-size:10px}
+@media (min-width:1000px){.gfloat{display:none}}
