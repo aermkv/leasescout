@@ -6,7 +6,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const KEY = "specscout-grade-v1";
 const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000" };
 let S = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...blank }; } })();
-let file = null, sent = null, busy = false, err = "";
+let reading = false, err = "", ai = null, paste = false; // ai: { from, notes, keys }
 
 // [key, label, hint, wide]
 const LEASE = [
@@ -24,7 +24,7 @@ const BUY = [
   ["tax_rate", "Sales tax %", "Optional, sharpens the fee check"], ["apr", "Dealer APR %", "Leave blank if paying cash"], ["term", "Loan term (months)"],
   ["down", "Down payment"], ["trade_value", "Trade-in value"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
 ];
-const field = ([k, label, hint, wide, type]) => `<div class="field${wide ? " wide" : ""}"><label for="f-${k}">${label}${hint ? ` <small>${hint}</small>` : ""}</label>
+const field = ([k, label, hint, wide, type]) => `<div class="field${wide ? " wide" : ""}${ai && ai.keys.includes(k) ? " ai" : ""}"><label for="f-${k}">${label}${hint ? ` <small>${hint}</small>` : ""}</label>
   <input id="f-${k}" type="text" ${type === "text" ? "" : 'inputmode="decimal"'} data-k="${k}" value="${esc(S[k] || "")}" autocomplete="off"></div>`;
 const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button type="button" class="chip mono" data-k="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${l}</button>`).join("")}</div>`;
 
@@ -48,37 +48,40 @@ function floatHtml() {
   const g = gradeOffer(offer());
   return g.grade ? `<a class="gfloat" href="#result"><span class="gbadge g${g.grade}">${g.grade}</span><span>${esc(g.verdict)}</span><span class="mono">See why ↓</span></a>` : "";
 }
+function uploadHtml() {
+  return `<section class="up group">
+    <button type="button" class="drop big" id="drop">${reading ? `<b><span class="spin" aria-hidden="true"></span> Reading your offer…</b><span>Usually 5–15 seconds.</span>`
+      : `<b>${ai ? "Read another offer" : "Upload the offer"}</b><span>A photo or screenshot of the worksheet, buyer's order or text, or a PDF. We read the numbers for you.</span>`}</button>
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" hidden>
+    ${paste ? `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
+      <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <span aria-hidden="true">→</span></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
+      : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
+    <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. Cover anything personal you'd rather not send.</p>
+    ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
+    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+  </section>`;
+}
 function render() {
   const lease = S.type !== "buy";
   $("#app").innerHTML = `
   <section class="hero"><div class="mono faint">Free deal grader · lease or buy · new or used</div>
     <h1 class="h1">Grade your car offer.</h1>
-    <p class="lede">Type in the numbers from a dealer's quote. You get a grade as you type, the real monthly cost, any hidden markup, and what to push back on.</p></section>
+    <p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p></section>
   <div class="gr"><div>
+    ${uploadHtml()}
+    <h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>
     <div class="group">${chips("type", [["lease", "Lease"], ["buy", "Buy"]])}</div>
     <div class="fgrid group">${(lease ? LEASE : BUY).map(field).join("")}</div>
     ${lease ? `<div class="row2 group"><fieldset class="group" style="margin:0"><legend>Does due at signing include the first payment?</legend>${chips("first_in_das", [["yes", "Yes"], ["no", "No"]])}</fieldset>
       <fieldset class="group" style="margin:0"><legend>Does the monthly include sales tax?</legend>${chips("tax_in_monthly", [["no", "No / not sure"], ["yes", "Yes"]])}${S.tax_in_monthly === "yes" ? field(["tax_rate", "Tax rate %", "e.g. 7"]) : ""}</fieldset></div>` : ""}
-    <section class="group" style="margin-top:20px;border-top:1px solid var(--line);padding-top:28px">
-      <h2 class="h2" style="font-size:32px">Get a human review</h2>
-      <p class="dim" style="font-size:14px;max-width:58ch">Send the offer sheet or paste the dealer's email. A person checks it against the fine print and emails you a reviewed grade, usually within a day. Free.</p>
-      ${sent ? `<p class="note" style="color:var(--ok)">✓ Got it. We'll email ${esc(S.email)} with a reviewed grade. Want competing quotes too? <a href="/start">Start a request →</a></p>` : `
-      <button type="button" class="drop" id="drop"><b>${file ? "✓ " + esc(file.name) : "Add a photo or PDF of the offer"}</b><span>${file ? Math.round(file.size / 1024) + " KB · tap to replace" : "Worksheet, buyer's order or screenshot. Up to 3 MB."}</span></button>
-      <input type="file" id="file" accept="image/*,application/pdf" hidden>
-      <div class="field"><label for="f-details">Or paste the offer <small>optional</small></label><textarea id="f-details" data-k="details" rows="4" style="min-height:96px;padding:12px">${esc(S.details || "")}</textarea></div>
-      <div class="row2"><div class="field"><label for="f-name">Name</label><input id="f-name" type="text" autocomplete="name" data-k="name" value="${esc(S.name || "")}"></div>
-        <div class="field"><label for="f-email">Email</label><input id="f-email" type="email" inputmode="email" autocomplete="email" data-k="email" value="${esc(S.email || "")}"></div></div>
-      <input type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
-      <label class="check"><input type="checkbox" id="agree" ${S.agree ? "checked" : ""}><span>Spec Scout may review this offer and email me about it. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></span></label>
-      <p class="err" role="alert">${esc(err)}</p>
-      <div><button type="button" class="btn" id="send" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Send for review"} <span aria-hidden="true">→</span></button></div>`}
-    </section>
+    <div class="row group"><button type="button" class="link" id="clear">Clear everything</button></div>
+    <aside class="note-us" style="margin-top:28px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <span aria-hidden="true">→</span></a></aside>
   </div><div id="result">${resultHtml()}</div></div><div id="float">${floatHtml()}</div>`;
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 async function shrink(f) {
-  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1.5e6) return f;
+  if (!(f.type === "image/heic" || f.type === "image/heif" || (/^image\/(jpeg|png|webp)$/.test(f.type) && f.size >= 1.5e6))) return f;
   try {
     const bmp = await createImageBitmap(f); const s = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas"); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
@@ -89,38 +92,50 @@ async function shrink(f) {
 }
 const b64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
 
+async function read(payload, from) {
+  reading = true; err = ""; render();
+  try {
+    const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, ua: navigator.userAgent }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Couldn't read that one. Try a clearer photo, or type the numbers in.");
+    const o = j.offer || {}, keys = [];
+    S = { ...blank, name: S.name, email: S.email, type: o.type === "buy" ? "buy" : "lease" };
+    for (const [k, v] of Object.entries(o)) {
+      if (k === "type") continue;
+      if (k === "first_in_das" || k === "tax_in_monthly") { S[k] = v ? "yes" : "no"; continue; }
+      S[k] = String(v); keys.push(k);
+    }
+    if (o.apr != null && o.mf == null && S.type === "lease") { S.mf = String(o.apr); keys.push("mf"); }
+    if (j.car) { S.car = j.car; keys.push("car"); }
+    if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
+    ai = { from, notes: j.notes || [], keys }; paste = false; save();
+  } catch (x) { err = x.message; }
+  reading = false; render();
+  if (ai && !err) document.querySelector(".aiok")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function readFile(f0) {
+  if (!f0) return;
+  const f = await shrink(f0);
+  if (f.size > 3.2e6) { err = "That file is over 3 MB. Try a screenshot or a smaller photo."; return render(); }
+  read({ file: { name: f.name, type: f.type || "application/octet-stream", data: await b64(f) } }, f0.name || "your upload");
+}
+
 document.addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k) return;
   S[k] = e.target.value; save();
-  if (!["name", "email", "details", "car", "dealer"].includes(k)) { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); }
+  e.target.closest(".field")?.classList.remove("ai");
+  if (!["car", "dealer"].includes(k)) { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); }
 });
-document.addEventListener("change", async (e) => {
-  if (e.target.id === "agree") { S.agree = e.target.checked; save(); }
-  if (e.target.id === "file" && e.target.files[0]) {
-    err = ""; file = await shrink(e.target.files[0]);
-    if (file.size > 3.2e6) { err = "That file is over 3 MB. Try a screenshot or a smaller photo."; file = null; }
-    render();
-  }
-});
-document.addEventListener("click", async (e) => {
+document.addEventListener("change", (e) => { if (e.target.id === "file") readFile(e.target.files[0]); });
+document.addEventListener("dragover", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); e.target.closest("#drop").classList.add("over"); } });
+document.addEventListener("dragleave", (e) => { e.target.closest?.("#drop")?.classList.remove("over"); });
+document.addEventListener("drop", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); if (!reading) readFile(e.dataTransfer.files[0]); } });
+document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); render(); return; }
-  if (b.id === "drop") { $("#file").click(); return; }
-  if (b.id === "send") {
-    err = "";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(S.email || "").trim())) err = "Enter a valid email address.";
-    else if (!S.agree) err = "Tick the box so we can review your offer.";
-    if (err) return render();
-    busy = true; render();
-    try {
-      const body = { name: S.name, email: S.email, car: S.car, dealer: S.dealer, details: S.details, offer: offer(), agree: true, website: $("#website").value, source: location.href, ua: navigator.userAgent };
-      if (file) body.file = { name: file.name, type: file.type, data: await b64(file) };
-      const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "The server didn't accept it.");
-      sent = j; file = null;
-    } catch (x) { err = "Couldn't send (" + x.message + "). Try again in a minute."; }
-    busy = false; render();
-  }
+  if (b.id === "drop" && !reading) $("#file").click();
+  if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
+  if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }
+  if (b.id === "clear") { S = { ...blank }; ai = null; err = ""; save(); render(); }
 });
 render();

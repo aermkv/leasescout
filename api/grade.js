@@ -1,42 +1,110 @@
-// POST /api/grade — the standalone deal grader's "get a human review" submit. The instant grade runs in the browser;
-// this saves the offer (and an optional offer-sheet photo or PDF, up to ~3 MB) for the operator.
+// POST /api/grade — reads a dealer offer (photo, screenshot, PDF or pasted text) with Claude and returns its numbers,
+// ready for the grader. The grade itself is computed by assets/js/grade.js, in the browser and here for the log.
+// Needs ANTHROPIC_API_KEY in Vercel. Files are not stored; the extracted numbers are logged in grade_requests.
 import crypto from "node:crypto";
-import { handle, send, readJson, db, storage, env, siteUrl } from "./_lib.js";
-import { sendOps } from "./_mail.js";
-import { gradeOffer, cleanOffer, money } from "../assets/js/grade.js";
+import { handle, send, readJson, db, isAdmin } from "./_lib.js";
+import { gradeOffer, cleanOffer } from "../assets/js/grade.js";
 
-const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf" };
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+const TYPES = { "image/jpeg": "image", "image/png": "image", "image/webp": "image", "image/gif": "image", "application/pdf": "document" };
+const PER_HOUR = 8, PER_DAY = Number(process.env.AI_DAILY_CAP || 300);
+const N = { type: ["number", "null"] };
+const SCHEMA = {
+  type: "object",
+  properties: {
+    is_offer: { type: "boolean", description: "False if this isn't a car lease or purchase offer/quote/worksheet at all." },
+    type: { type: "string", enum: ["lease", "buy"] },
+    car: { type: ["string", "null"], description: "Year make model trim, e.g. '2027 BMW X5 xDrive40i'" },
+    dealer: { type: ["string", "null"], description: "Dealership name, if shown" },
+    msrp: { ...N, description: "MSRP / sticker price incl. options and destination" },
+    selling: { ...N, description: "Vehicle selling price or gross capitalized cost, BEFORE money down, trade or rebates and before taxes/fees" },
+    monthly: { ...N, description: "Monthly payment" },
+    tax_in_monthly: { type: ["boolean", "null"], description: "True if the monthly payment shown includes sales tax" },
+    tax_rate: { ...N, description: "Sales tax rate in percent, if shown" },
+    das: { ...N, description: "Lease: total due at signing" },
+    first_in_das: { type: ["boolean", "null"], description: "Lease: true if due at signing includes the first monthly payment (usual)" },
+    term: { ...N, description: "Term in months" },
+    miles: { ...N, description: "Lease: miles per year" },
+    mf: { ...N, description: "Lease: money factor as a decimal like 0.00210, only if shown as a money factor" },
+    apr: { ...N, description: "Interest rate in percent (purchase APR, or a lease rate shown as a percentage)" },
+    residual_pct: { ...N, description: "Lease: residual as % of MSRP" },
+    residual_amt: { ...N, description: "Lease: residual in dollars" },
+    acq_fee: { ...N, description: "Lease: acquisition / bank fee" },
+    doc_fee: { ...N, description: "Dealer documentation / doc / processing fee" },
+    addons: { ...N, description: "Total of dealer add-ons: protection packages, coatings, etching, nitrogen, tint, theft devices, service contracts the dealer added. Not factory options." },
+    addon_names: { type: ["string", "null"] },
+    rebates: { ...N, description: "Total rebates / incentives / lease cash applied" },
+    otd: { ...N, description: "Purchase: total out-the-door price" },
+    down: { ...N, description: "Purchase: cash down" },
+    trade_value: { ...N, description: "Trade-in allowance" },
+    notes: { type: "array", items: { type: "string" }, description: "Up to 5 short, plain notes a buyer should know: fine print, conditional rebates, other payment options shown, numbers you were unsure of." }
+  },
+  required: ["is_offer", "type", "notes"]
+};
+const PROMPT = `You read car dealer offers: lease worksheets, buyer's orders, quote emails, screenshots of texts.
+Pull out the numbers into the record_offer tool. Rules:
+- Only use numbers that are actually shown. Never estimate or calculate missing ones; leave them null.
+- If several options are shown (a grid of terms or down payments), record the one the dealer presents as primary, or else the lowest due at signing, and mention the others in notes.
+- Dollar amounts as plain numbers (no $ or commas). Percentages as numbers (7.5 for 7.5%).
+- Dealer add-ons are things the dealer adds (coatings, etching, nitrogen, protection or appearance packages, theft devices), not factory options on the window sticker.
+- Notes: short, plain English, at most 5, only things that matter to the deal.`;
+
+const ipHash = (req) => crypto.createHash("sha256").update(String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() + (process.env.APP_SECRET || "")).digest("hex").slice(0, 24);
+
 export default handle(async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "Use POST" });
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return send(res, 503, { error: "Reading uploads isn't switched on yet. Type the numbers in below for now." });
   const b = await readJson(req, 4.4 * 1024 * 1024);
-  if (b.website) return send(res, 200, { ok: true });                       // honeypot
-  const email = str(b.email, 200).toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { error: "Enter a valid email address." });
-  if (!b.agree) return send(res, 400, { error: "Tick the box so we can review your offer." });
-  const offer = cleanOffer(b.offer || {});
-  const grade = gradeOffer(offer);
-  const id = crypto.randomUUID();
-  let file_path = null, file_name = null;
-  if (b.file && b.file.data) {
-    const ext = TYPES[b.file.type];
-    if (!ext) return send(res, 400, { error: "Upload a photo (JPG, PNG, HEIC) or a PDF." });
-    const buf = Buffer.from(String(b.file.data), "base64");
-    if (buf.length > 3.2 * 1024 * 1024) return send(res, 413, { error: "That file is over 3 MB. Try a smaller photo or a screenshot." });
-    file_path = `${id}/offer.${ext}`; file_name = str(b.file.name, 120) || `offer.${ext}`;
-    await storage(`object/offers/${file_path}`, { method: "POST", body: buf, type: b.file.type });
+  const admin = isAdmin(req);
+  const text = typeof b.text === "string" ? b.text.trim().slice(0, 12000) : "";
+  const f = b.file && b.file.data ? b.file : null;
+  if (!f && text.length < 20) return send(res, 400, { error: "Add a photo or PDF of the offer, or paste its text." });
+  if (f && !TYPES[f.type]) return send(res, 400, { error: f.type === "image/heic" ? "That's an iPhone HEIC photo. Take a screenshot of it, or export it as JPEG." : "Upload a JPG, PNG or PDF." });
+  if (f && f.data.length > 4.3e6) return send(res, 413, { error: "That file is over 3 MB. Try a screenshot or a smaller photo." });
+
+  const ip = ipHash(req);
+  if (!admin) {
+    try {
+      const hour = new Date(Date.now() - 3600e3).toISOString(), dayStart = new Date(Date.now() - 86400e3).toISOString();
+      const [mine, all] = await Promise.all([
+        db(`grade_requests?select=id&ip_hash=eq.${ip}&created_at=gte.${hour}&limit=${PER_HOUR + 1}`),
+        db(`grade_requests?select=id&source=eq.ai-read&created_at=gte.${dayStart}&limit=${PER_DAY + 1}`)
+      ]);
+      if (mine.length >= PER_HOUR) return send(res, 429, { error: "That's a lot of offers in an hour. Try again a bit later, or type the numbers in below." });
+      if (all.length >= PER_DAY) return send(res, 429, { error: "The grader is busy today. Type the numbers in below, or try again tomorrow." });
+    } catch { /* limits table not ready yet; carry on */ }
   }
-  if (!grade.grade && !file_path && !str(b.details, 10)) return send(res, 400, { error: "Add the offer's numbers, a photo of it, or paste it in." });
-  const row = { id, name: str(b.name, 120), email, car: str(b.car, 120), dealer: str(b.dealer, 120), zip: str(b.zip, 5),
-    offer, grade, details: str(b.details, 5000), file_path, file_name, source: str(b.source, 300), user_agent: str(b.ua, 300) };
-  await db("grade_requests", { method: "POST", body: row });
-  const ops = env("OPS_REPLY_TO", false);
-  const line = grade.grade ? `${grade.grade} · ${grade.verdict}` : "Not graded yet (numbers missing)";
-  await Promise.allSettled([
-    ops && sendOps({ to: ops, replyTo: email, subject: `Grade request: ${row.car || "an offer"}${row.dealer ? " from " + row.dealer : ""} (${line})`,
-      text: `${row.name || "Someone"} <${email}>\n${row.car} · ${row.dealer} · ${offer.type}\nInstant grade: ${line}\n${file_path ? "Offer sheet attached (open it on /admin)\n" : ""}${row.details ? "\nPasted:\n" + row.details.slice(0, 1500) + "\n" : ""}\nOpen: ${siteUrl()}/admin/` }),
-    sendOps({ to: email, replyTo: ops || undefined, subject: "Your offer is in for review — Spec Scout",
-      text: `Hi ${(row.name || "there").split(" ")[0]},\n\nThanks for sending your ${row.car || "car"} offer${row.dealer ? " from " + row.dealer : ""}.\n\n${grade.grade ? `Instant grade: ${grade.grade} (${grade.verdict}).${grade.metrics.effective ? " Effective cost " + money(grade.metrics.effective) + "/mo." : ""}${grade.metrics.otd ? " Out the door " + money(grade.metrics.otd) + "." : ""}\n\n` : ""}A person will look over ${file_path ? "the offer sheet and " : ""}the numbers and email you a reviewed grade, plus what to push back on, usually within a day.\n\nWant us to get competing quotes too? Start here: ${siteUrl()}/start\n\nSpec Scout` })
-  ]);
-  send(res, 201, { ok: true, id, grade });
+
+  const content = [];
+  if (f) content.push({ type: TYPES[f.type], source: { type: "base64", media_type: f.type, data: f.data } });
+  content.push({ type: "text", text: text ? `Offer text:\n"""\n${text}\n"""` : "Read this offer." });
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 1500, system: PROMPT,
+      tools: [{ name: "record_offer", description: "Record the numbers from a car offer.", input_schema: SCHEMA }],
+      tool_choice: { type: "tool", name: "record_offer" }, messages: [{ role: "user", content }] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error("anthropic", r.status, JSON.stringify(j).slice(0, 300));
+    return send(res, 502, { error: r.status === 429 || r.status === 529 ? "The AI is busy right now. Try again in a minute." : "Couldn't read that one. Try a clearer photo, or type the numbers in." });
+  }
+  const out = (j.content || []).find((c) => c.type === "tool_use");
+  const x = (out && out.input) || {};
+  if (!x.is_offer) return send(res, 422, { error: "That doesn't look like a car offer. Try a photo of the worksheet, buyer's order or the dealer's email." });
+
+  const raw = { ...x }; delete raw.is_offer; delete raw.notes; delete raw.car; delete raw.dealer;
+  for (const k of Object.keys(raw)) if (raw[k] === null) delete raw[k];
+  if (raw.first_in_das === undefined) delete raw.first_in_das;
+  const offer = cleanOffer(raw);
+  if (x.first_in_das === false) offer.first_in_das = false;
+  const grade = gradeOffer(offer);
+  const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: (x.notes || []).slice(0, 5).map((n) => String(n).slice(0, 300)), grade };
+  if (!admin) {
+    await db("grade_requests", { method: "POST", body: { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
+      source: "ai-read", ip_hash: ip, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" } }).catch(() => {});
+  }
+  send(res, 200, result);
 });

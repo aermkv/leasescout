@@ -80,6 +80,9 @@ function offerForm(q, o) {
   const type = q.deal_type === "buy" ? "buy" : "lease", v = (o && o.offer) || {}, F = type === "buy" ? BUY_F : LEASE_F;
   const carOpts = (q.cars || []).map((c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" "));
   return `<div class="of" data-oform data-rid="${q.id}" data-oid="${o ? o.id : ""}" data-type="${type}">
+    <textarea data-x="paste" placeholder="Paste the dealer's email or text here, then Read with AI to fill the numbers in" style="min-height:64px"></textarea>
+    <div class="row"><button class="btn ghost small" data-act="oread">Read with AI</button>
+      <label class="link" style="cursor:pointer">or upload a photo/PDF<input type="file" data-x="ofile" accept="image/jpeg,image/png,image/webp,application/pdf" hidden></label><span class="mono faint rd"></span></div>
     <div class="ogrid">
       <label class="w2">Dealer<input type="text" data-x="dealer" value="${esc(o ? o.dealer : "")}" placeholder="e.g. Bayshore BMW"></label>
       <label>City<input type="text" data-x="dealer_city" value="${esc(o ? o.dealer_city : "")}"></label>
@@ -135,12 +138,12 @@ function specCard(s) {
 function gradeCard(g) {
   const gr = g.grade || {}, o = g.offer || {};
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
-  return card("grade_requests", { ...g, name: g.name || "(no name)" }, `Grade · ${g.car || "offer"}${g.dealer ? " · " + g.dealer : ""} · ${gr.grade || "—"}`, `
+  return card("grade_requests", { ...g, name: g.name || (g.source === "ai-read" ? "Grader upload" : "(no name)") }, `${g.car || "offer"}${g.dealer ? " · " + g.dealer : ""} · ${gr.grade || "—"}`, `
     <div class="row">${badge(gr)}<b>${esc(gr.verdict || "Not graded")}</b><span class="faint">${gr.score != null ? gr.score + "/100" : ""}</span>
     ${g.file_path ? `<button class="btn ghost small" data-act="file" data-path="${esc(g.file_path)}">Open ${esc(g.file_name || "offer sheet")} ↗</button>` : ""}</div>
-    ${kv([["Email", g.email], ["Type", o.type], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.details]])}
+    ${kv([["Email", g.email], ["Type", o.type], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
     ${(gr.findings || []).length ? `<ul class="findings" style="padding:0">${gr.findings.map(([lv, t]) => `<li class="${lv}"><i>${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}
-    <p class="faint" style="font-size:13px">Reply from deals@ with the reviewed grade, then mark it reviewed.</p>`);
+    ${g.file_name ? `<p class="faint" style="font-size:13px">Read from ${esc(g.file_name)} (file not kept)</p>` : ""}`);
 }
 function card(table, r, title, details, extra = "") {
   return `<details class="req" data-id="${r.id}" data-table="${table}" data-key="r-${r.id}" ${open.has("r-" + r.id) ? "open" : ""}><summary>
@@ -168,6 +171,32 @@ function render() {
 }
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
 document.addEventListener("input", (e) => { const f = e.target.closest("[data-oform]"); if (f && e.target.dataset.o) f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f)); });
+async function aiRead(f, payload) {
+  const out = f.querySelector(".rd"); out.textContent = "Reading…";
+  try {
+    const j = await api("/api/grade", { method: "POST", body: JSON.stringify(payload) });
+    const o = j.offer || {}; let n = 0;
+    for (const [k, v] of Object.entries(o)) {
+      const i = f.querySelector(`[data-o=${k}]`); if (!i) continue;
+      i.value = (k === "first_in_das" || k === "tax_in_monthly") ? (v ? "yes" : "no") : v; n++;
+    }
+    if (o.apr != null && o.mf == null && f.dataset.type === "lease") { f.querySelector("[data-o=mf]").value = o.apr; n++; }
+    const x = (k) => f.querySelector(`[data-x=${k}]`);
+    if (j.dealer && !x("dealer").value) x("dealer").value = j.dealer;
+    if (j.car && !x("car").value) x("car").value = j.car;
+    if (j.notes && j.notes.length && !x("note").value) x("note").value = j.notes[0];
+    if (o.type && o.type !== f.dataset.type) out.textContent = `Read ${n} numbers. Heads up: this looks like a ${o.type} offer.`;
+    else out.textContent = `Read ${n} numbers. Check them, then save.`;
+    f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f));
+  } catch (err) { out.textContent = "Couldn't read: " + err.message; }
+}
+document.addEventListener("change", async (e) => {
+  if (e.target.dataset.x !== "ofile" || !e.target.files[0]) return;
+  const file = e.target.files[0], f = e.target.closest("[data-oform]");
+  if (file.size > 3.2e6) { f.querySelector(".rd").textContent = "Over 3 MB. Use a screenshot."; return; }
+  const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(file); });
+  aiRead(f, { file: { name: file.name, type: file.type, data } });
+});
 document.addEventListener("submit", (e) => { e.preventDefault(); key = $("#k").value.trim(); sessionStorage.setItem("ls-admin", key); data = null; render(); load(); });
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button"); if (!t) return;
@@ -198,6 +227,11 @@ document.addEventListener("click", async (e) => {
       else { const i = q.offers.findIndex((o) => o.id === j.row.id); if (i >= 0) q.offers[i] = j.row; else { q.offers.push(j.row); open.delete("new-" + q.id); } }
       render();
     } catch (err) { out.textContent = err.status === 502 ? "Didn't save. Has the Dec 20 SQL been run?" : "Didn't save: " + err.message; }
+  }
+  else if (t.dataset.act === "oread") {
+    const f = t.closest("[data-oform]"), txt = f.querySelector("[data-x=paste]").value;
+    if (txt.trim().length < 20) { f.querySelector(".rd").textContent = "Paste the dealer's email first, or upload a file."; return; }
+    aiRead(f, { text: txt });
   }
   else if (t.dataset.act === "notify") {
     const out = box.querySelector(".nsent");
