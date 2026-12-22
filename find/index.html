@@ -14,20 +14,24 @@
 <meta property="og:site_name" content="Spec Scout">
 <meta property="og:title" content="Find the exact car — Spec Scout">
 <meta property="og:description" content="Describe the car down to the options. We find matching cars nationwide and get the out-the-door price in writing. Free beta.">
-<meta property="og:image" content="https://specscout.io/assets/img/glc.jpg">
+<meta property="og:image" content="https://specscout.io/assets/img/og.png">
 <meta property="og:url" content="https://specscout.io/find/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://specscout.io/find">
+<link rel="icon" href="/assets/img/icon.svg" type="image/svg+xml"><link rel="icon" href="/assets/img/icon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/img/icon-180.png">
+<script defer src="/assets/js/src.js"></script>
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-<header class="bar">
-  <a class="brand" href="/">Spec Scout</a>
-  <nav><a class="btn ghost" href="/start/">Get quotes →</a></nav>
-</header>
+<header class="bar"><a class="brand" href="/">Spec Scout</a><nav aria-label="Main" class="mono"><a class="navlink" href="/start">Get quotes</a><a class="navlink" href="/grade">Grade an offer</a><a class="navlink" href="/find" aria-current="page">Car finder</a><a class="btn ghost" href="/start">Get quotes <span aria-hidden="true">→</span></a></nav></header>
 <div class="find">
   <form class="filters" id="filters" novalidate></form>
   <main class="results" id="results" tabindex="-1" aria-live="polite"></main>
 </div>
+<footer class="sitefoot">
+  <nav aria-label="Footer" class="mono"><a href="/start">Get quotes</a><a href="/grade">Grade an offer</a><a href="/find">Car finder</a><a href="/r/demo">Example request</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:hello@specscout.io">hello@specscout.io</a></nav>
+  <p>Spec Scout is a free beta service run by Anton Ermakov in Miami Beach, FL. Not a dealer, broker or lender.</p>
+</footer>
 <noscript><p style="padding:24px">The car finder needs JavaScript.</p></noscript>
 <script type="module" src="/assets/js/find.js"></script>
 </body>

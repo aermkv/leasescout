@@ -2,7 +2,7 @@
 // We search listings by hand/with AI and email matches; nothing automatic is sent to dealers.
 import { sendOps } from "./_mail.js";
 import { siteUrl, env } from "./_lib.js";
-import { handle, send, readJson, db } from "./_lib.js";
+import { handle, send, readJson, db, tooMany } from "./_lib.js";
 
 const str = (v, n = 120) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
 const num = (v) => { const n = parseInt(String(v || "").replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : null; };
@@ -17,6 +17,7 @@ export default handle(async (req, res) => {
   if (!/^\d{5}$/.test(b.zip || "")) return send(res, 400, { error: "Enter a five-digit ZIP code." });
   if (!str(b.name)) return send(res, 400, { error: "Add your first name." });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 400, { error: "Enter an email we can send matches to." });
+  if (await tooMany("spec_requests", email)) return send(res, 429, { error: "That's a lot of searches in one day. Email hello@specscout.io to add more." });
   const row = {
     status: "new", name: str(b.name, 80), email, condition: ["new", "used", "either"].includes(b.condition) ? b.condition : "either",
     make: str(b.make, 40), model: str(b.model, 60), trim: str(b.trim, 60),
@@ -32,7 +33,7 @@ export default handle(async (req, res) => {
     ops && sendOps({ to: ops, replyTo: row.email, subject: `New finder request: ${car} (${row.condition}, ${row.zip})`,
       text: `${row.name} <${row.email}>\n${car} · ${row.condition}${row.year_min || row.year_max ? " · " + (row.year_min || "any") + "–" + (row.year_max || "any") : ""}\nMust: ${row.must.join(", ") || "—"}\nDetails: ${row.details || "—"}\nOut-the-door prices: ${row.wants_quote ? "yes" : "no"}\n\nOpen: ${siteUrl()}/admin/` }),
     sendOps({ to: row.email, replyTo: ops || undefined, subject: `We're looking for your ${row.make} ${row.model} — Spec Scout`,
-      text: `Hi ${row.name.split(" ")[0]},\n\nWe're searching dealer listings for your ${car}${row.details ? " (" + row.details.slice(0, 140) + ")" : ""}.\n\nYou'll get a shortlist by email, usually within a day: confirmed matches first, each with what we checked.${row.wants_quote ? " For the best matches, we'll also ask each dealer for the out-the-door price in writing, itemized." : ""}\n\nReply to this email to change anything.\n\nSpec Scout\n${siteUrl()}` })
+      text: `Hi ${row.name.split(" ")[0]},\n\nWe're searching dealer listings for your ${car}${row.details ? " (" + row.details.slice(0, 140) + ")" : ""}.\n\nYou'll get a shortlist by email, usually within a few days: confirmed matches first, each with what we checked.${row.wants_quote ? " For the best matches, we'll also ask each dealer for the out-the-door price in writing, itemized." : ""}\n\nReply to this email to change anything.\n\nSpec Scout\n${siteUrl()}` })
   ]);
   send(res, 200, { ok: true, id: r && r.id });
 });

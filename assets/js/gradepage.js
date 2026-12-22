@@ -1,4 +1,4 @@
-// /grade — the standalone deal grader. Grades instantly in the browser; "Get a human review" saves it for the operator.
+// /grade — the standalone deal grader. Uploads are read on the server; the grade updates in the browser as numbers change.
 import { gradeOffer, compsHtml, money } from "./grade.js";
 
 const $ = (s) => document.querySelector(s);
@@ -26,6 +26,15 @@ const BUY = [
   ["tax_rate", "Sales tax %", "Optional, sharpens the fee check"], ["apr", "Dealer APR %", "Leave blank if paying cash"], ["term", "Loan term (months)"],
   ["down", "Down payment"], ["trade_value", "Trade-in value"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
 ];
+const MAIN = { lease: ["car", "msrp", "selling", "monthly", "das", "term", "miles", "mf"], buy: ["car", "msrp", "selling", "otd", "tax_rate", "apr", "term"] };
+let more = false, example = false, copied = "";
+const EXAMPLE = { type: "lease", car: "2027 BMW X5 xDrive40i", dealer: "", msrp: "71900", selling: "69400", monthly: "949", das: "2500", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000", mf: "0.0026", residual_pct: "57", acq_fee: "1295", doc_fee: "999", addons: "895", addon_names: "Ceramic coating" };
+function fieldsHtml(list, type) {
+  const main = list.filter(([k]) => MAIN[type].includes(k)), rest = list.filter(([k]) => !MAIN[type].includes(k)), filled = rest.filter(([k]) => S[k]).length;
+  return `<div class="fgrid group">${main.map(field).join("")}</div>
+    ${filled ? "" : `<button type="button" class="link" id="more" aria-expanded="${more}">${more ? "− Hide the extra details" : "+ Add fees, add-ons and other details"}</button>`}
+    ${more || filled ? `<div class="fgrid group">${rest.map(field).join("")}</div>` : ""}`;
+}
 const field = ([k, label, hint, wide, type]) => `<div class="field${wide ? " wide" : ""}${ai && ai.keys.includes(k) ? " ai" : ""}"><label for="f-${k}">${label}${hint ? ` <small>${hint}</small>` : ""}</label>
   <input id="f-${k}" type="text" ${type === "text" ? "" : 'inputmode="decimal"'} data-k="${k}" value="${esc(S[k] || "")}" autocomplete="off"></div>`;
 const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button type="button" class="chip mono" data-k="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${l}</button>`).join("")}</div>`;
@@ -35,7 +44,8 @@ function offer() { const o = { ...S }; delete o.car; delete o.dealer; delete o.n
 const market = () => comps || sales ? { ...(comps || { list: [], discounts: [] }), sales } : null;
 function resultHtml() {
   const g = gradeOffer(offer(), market());
-  if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Fill in the numbers and the grade appears here as you type.</p></div>`;
+  if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Upload the offer or fill in the numbers, and the grade appears here.</p>
+    <p class="dim" style="font-size:14px">No offer yet? <button type="button" class="link" data-act="example">See an example</button></p></div>`;
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   const m = g.metrics, lease = g.kind === "lease";
   const tiles = lease ? [["Effective / mo", money(m.effective)], ["% of MSRP / mo", m.onePct != null ? m.onePct + "%" : "—"], ["Off MSRP", m.discount != null ? m.discount + "%" : "—"], ["Rate", m.apr != null ? "≈" + m.apr + "% APR" : "—"]]
@@ -45,6 +55,7 @@ function resultHtml() {
     <ul class="findings">${g.findings.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
     ${compsHtml(g)}
     ${g.asks.length ? `<div class="asks"><div class="mono">Push back on</div><ul>${g.asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
+    <div class="row"><button type="button" class="btn ghost small" data-act="share">${copied || "Share this grade"}</button><a class="link" href="/start">Get competing quotes →</a></div>
     <p class="faint" style="font-size:12px">Rules of thumb and arithmetic on the numbers you entered, not financial advice. Rates and incentives vary by region and credit.</p></div>`;
 }
 
@@ -71,16 +82,18 @@ function render() {
   <section class="hero"><div class="mono faint">Free deal grader · lease or buy · new or used</div>
     <h1 class="h1">Grade your car offer.</h1>
     <p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p></section>
+  ${example ? `<p class="demo mono">Example offer with made-up numbers. <button type="button" class="link" id="clear">Clear it and enter mine</button></p>` : ""}
   <div class="gr"><div>
     ${uploadHtml()}
     <h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>
     <div class="group">${chips("type", [["lease", "Lease"], ["buy", "Buy"]])}</div>
-    <div class="fgrid group">${(lease ? LEASE : BUY).map(field).join("")}</div>
+    ${fieldsHtml(lease ? LEASE : BUY, lease ? "lease" : "buy")}
     ${lease ? `<div class="row2 group"><fieldset class="group" style="margin:0"><legend>Does due at signing include the first payment?</legend>${chips("first_in_das", [["yes", "Yes"], ["no", "No"]])}</fieldset>
       <fieldset class="group" style="margin:0"><legend>Does the monthly include sales tax?</legend>${chips("tax_in_monthly", [["no", "No / not sure"], ["yes", "Yes"]])}${S.tax_in_monthly === "yes" ? field(["tax_rate", "Tax rate %", "e.g. 7"]) : ""}</fieldset></div>` : ""}
     <div class="row group"><button type="button" class="link" id="clear">Clear everything</button></div>
-    <aside class="note-us" style="margin-top:28px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <span aria-hidden="true">→</span></a></aside>
-  </div><div id="result">${resultHtml()}</div></div><div id="float">${floatHtml()}</div>`;
+  </div><div id="result">${resultHtml()}</div></div>
+  <aside class="note-us" style="margin-top:40px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <span aria-hidden="true">→</span></a></aside>
+  <div id="float">${floatHtml()}</div>`;
 }
 // Look up recent offers on the same car once there's a car name, and again when the car, price or term changes.
 function loadComps(wait = 500) {
@@ -102,6 +115,16 @@ async function loadSales() {
   try { const j = await (await fetch("/api/comps?sales=1&car=" + encodeURIComponent(car))).json(); if (salesCar === car) { sales = j.sales || null; if (sales) paint(); } } catch { if (salesCar === car) salesCar = ""; }
 }
 const paint = () => { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); };
+function shareText() {
+  const g = gradeOffer(offer(), market()), m = g.metrics, lease = g.kind === "lease";
+  return `${S.car || "My car offer"}: graded ${g.grade} (${g.score}/100). ${lease ? `Real cost ${money(m.effective)}/mo with everything counted${m.onePct ? `, ${m.onePct}% of MSRP` : ""}.` : m.otd ? `${money(m.otd)} out the door${m.discount != null ? `, ${m.discount}% off MSRP` : ""}.` : ""} Graded free at https://specscout.io/grade`;
+}
+async function share() {
+  const text = shareText();
+  if (navigator.share && matchMedia("(pointer:coarse)").matches) { try { await navigator.share({ text }); } catch { /* closed */ } return; }
+  try { await navigator.clipboard.writeText(text); copied = "Copied"; } catch { copied = "Couldn't copy"; }
+  paint(); setTimeout(() => { copied = ""; paint(); }, 2000);
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 async function shrink(f) {
@@ -119,7 +142,7 @@ const b64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onloa
 async function read(payload, from) {
   reading = true; err = ""; render();
   try {
-    const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, ua: navigator.userAgent }) });
+    const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, ua: navigator.userAgent, src: window.specscoutSource ? specscoutSource() : "" }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Couldn't read that one. Try a clearer photo, or type the numbers in.");
     const o = j.offer || {}, keys = [];
@@ -133,7 +156,7 @@ async function read(payload, from) {
     if (j.car) { S.car = j.car; keys.push("car"); }
     if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
     comps = j.comps || null;
-    ai = { from, notes: j.notes || [], keys }; paste = false; save();
+    example = false; ai = { from, notes: j.notes || [], keys }; paste = false; save();
   } catch (x) { err = x.message; }
   reading = false; render(); if (!err) loadSales();
   if (ai && !err) document.querySelector(".aiok")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -162,10 +185,13 @@ document.addEventListener("drop", (e) => { if (e.target.closest("#drop")) { e.pr
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); render(); loadComps(0); return; }
+  if (b.id === "more") { more = !more; render(); return; }
+  if (b.dataset.act === "share") { share(); return; }
+  if (b.dataset.act === "example") { S = { ...blank, ...EXAMPLE }; example = true; ai = null; save(); render(); loadComps(0); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   if (b.id === "drop" && !reading) $("#file").click();
   if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
   if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }
-  if (b.id === "clear") { S = { ...blank }; comps = null; sales = null; salesCar = ""; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
+  if (b.id === "clear") { S = { ...blank }; example = false; more = false; comps = null; sales = null; salesCar = ""; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
 });
 render();
 loadComps(0);

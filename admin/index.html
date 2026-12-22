@@ -122,7 +122,7 @@ function quoteCard(q) {
       <textarea data-f="mail" placeholder="Email them: e.g. 'Three quotes are in and the best is $812/mo all-in.' Their page link is added automatically." style="min-height:70px"></textarea>
       <div class="row"><button class="btn ghost small" data-act="notify">Email update + link</button><span class="mono faint nsent"></span></div></div>`;
   return card("requests", q, `${q.deal_type === "buy" ? "Buy" : "Lease"} · ${(q.cars || []).map((c) => c.model === "Other" ? c.other : c.model).join(", ")}${offers.length ? ` · ${offers.length} dealer${offers.length > 1 ? "s" : ""}` : ""}`, kv([
-    ["Email", q.email], ["Phone", q.phone], ["Updates by", q.updates_by], ["Terms", terms],
+    ["Email", q.email], ["Phone", q.phone], ["Came from", q.source], ["Terms", terms],
     ["Credit", d.credit], ["Pre-approved APR", d.preapproved_apr ? d.preapproved_apr + "%" : ""], ["Incentives", d.incentives], ["No add-ons", d.no_addons ? "Yes" : ""], ["Trade owed", d.trade_owed],
     ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
     ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Spec Scout inbox, user cc'd"],
@@ -141,7 +141,7 @@ function gradeCard(g) {
   return card("grade_requests", { ...g, name: g.name || (g.source === "ai-read" ? "Grader upload" : "(no name)") }, `${g.car || "offer"}${g.dealer ? " · " + g.dealer : ""} · ${gr.grade || "—"}`, `
     <div class="row">${badge(gr)}<b>${esc(gr.verdict || "Not graded")}</b><span class="faint">${gr.score != null ? gr.score + "/100" : ""}</span>
     ${g.file_path ? `<button class="btn ghost small" data-act="file" data-path="${esc(g.file_path)}">Open ${esc(g.file_name || "offer sheet")} ↗</button>` : ""}</div>
-    ${kv([["Email", g.email], ["Type", o.type], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
+    ${kv([["Email", g.email], ["Came from", String(g.notes || "").startsWith("From: ") ? g.notes.slice(6) : ""], ["Type", o.type], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
     ${(gr.findings || []).length ? `<ul class="findings" style="padding:0">${gr.findings.map(([lv, t]) => `<li class="${lv}"><i>${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}
     ${g.file_name ? `<p class="faint" style="font-size:13px">Read from ${esc(g.file_name)} (file not kept)</p>` : ""}`);
 }

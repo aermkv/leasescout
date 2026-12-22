@@ -118,7 +118,7 @@ export default handle(async (req, res) => {
   const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5)].map((n) => String(n).slice(0, 300)), grade, comps };
   if (!admin) {
     await db("grade_requests", { method: "POST", body: { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
-      source: "ai-read", ip_hash: ip, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" } }).catch(() => {});
+      source: "ai-read", ip_hash: ip, notes: b.src ? "From: " + String(b.src).slice(0, 80) : null, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" } }).catch(() => {});
   }
   send(res, 200, result);
 });

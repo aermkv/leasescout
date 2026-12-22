@@ -1,6 +1,6 @@
 // POST /api/request — saves an intake submission. Returns { id, token, connectUrl? }.
 import { sendOps } from "./_mail.js";
-import { handle, send, readJson, db, sign, siteUrl, env, viewUrl } from "./_lib.js";
+import { handle, send, readJson, db, sign, siteUrl, env, viewUrl, tooMany, visitor } from "./_lib.js";
 
 const str = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
@@ -8,6 +8,7 @@ const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 export default handle(async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "Use POST" });
   const b = await readJson(req);
+  if (b.website) return send(res, 201, { id: "", token: "", connectUrl: "", view: "" }); // honeypot
 
   const cars = Array.isArray(b.cars) ? b.cars.slice(0, 5).map((c) => ({
     make: str(c.make, 40), model: str(c.model, 60), other: str(c.other, 60), trim: c.trim === "__other" ? "" : str(c.trim, 80), drive: str(c.drive, 40),
@@ -30,6 +31,8 @@ export default handle(async (req, res) => {
   if (!(b.agreeSend && b.agreeAi && b.agreeData)) errors.push("Consent is required.");
   if (errors.length) return send(res, 400, { error: errors.join(" ") });
 
+  if (await tooMany("requests", email, 3)) return send(res, 429, { error: "That's a few requests in one day. Email hello@specscout.io and we'll add to the one you have." });
+
   const sender = oneOf(b.sender, ["scout", "gmail"], "scout");
   const type = oneOf(b.type, ["lease", "buy"], "lease");
   const common = { credit: str(b.credit, 30), incentives: (Array.isArray(b.incent) ? b.incent : []).slice(0, 8).map((x) => str(x, 40)), no_addons: b.noAddons !== false };
@@ -49,7 +52,7 @@ export default handle(async (req, res) => {
     months: type === "lease" ? parseInt(b.months, 10) || 36 : parseInt(b.term, 10) || 0,
     miles: type === "lease" ? str(b.miles, 10) : "", due_at_signing: type === "lease" ? str(b.down, 20) : str(b.cashDown, 20), timing: str(b.timing, 40),
     sender, tone: oneOf(b.tone, ["vary", "brief", "friendly", "business"], "vary"),
-    cars, consent: { send: true, ai: true, data: true, at: new Date().toISOString() },
+    cars, consent: { send: true, ai: true, data: true, at: new Date().toISOString(), visitor: visitor(req) },
     source: str(b.source, 300), user_agent: str(b.ua, 300)
   };
   const [saved] = await db("requests", { method: "POST", body: row, prefer: "return=representation" });

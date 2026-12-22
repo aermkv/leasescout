@@ -92,13 +92,13 @@ function marketFindings(o, comps, msrp, F, A, metrics) {
   const who = real.length >= 2 ? `${near.length} real offers on this model cost` : real.length === 1 ? "The one real offer we have on this model costs" : "The automaker's advertised leases on this model cost";
   const say = `${who} about ${round(bench, 2)}% of MSRP a month before tax. This one is ${round(mine, 2)}%`;
   if (ratio <= 0.93) F.push(["good", `${say}, about ${money(-diff)}/mo better.`]);
-  else if (ratio <= 1.07) F.push(["good", `${say}, about the same.`]);
+  else if (ratio <= 1.07) F.push([real.length ? "good" : "info", `${say}, about the same.`]);
   else F.push([ratio <= 1.2 ? "warn" : "bad", `${say}, about ${money(diff)}/mo more.`]);
   if (ratio > 1.07) {
     const c = near.find((x) => x.src !== "ad" && x.pct < mine) || near.find((x) => x.pct <= bench);
     if (c) A.push(`Get closer to ${c.src === "ad" ? "the automaker's advertised lease" : "another recent offer"}: ${c.car} at ${money(c.monthly)}/mo for ${c.term} months with ${money(c.das)} due${c.taxed ? ", tax included" : ", before tax and dealer fees"}.`);
   }
-  return { ratio, weight: real.length >= 2 ? 0.5 : real.length ? 0.35 : 0.25 };
+  return { ratio, weight: real.length >= 2 ? 0.5 : real.length || near.length > 1 ? 0.35 : 0.25 };
 }
 // Recorded sale prices (Washington State titles; plug-in cars only) against this offer's selling price.
 const day = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

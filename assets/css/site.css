@@ -36,7 +36,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand{font-family:var(--display);font-stretch:75%;font-weight:900;font-size:22px;letter-spacing:.02em;text-transform:uppercase;text-decoration:none}
 .bar nav{display:flex;align-items:center;gap:24px}
 .bar nav a.navlink{display:none;text-decoration:none;color:#C9C9C4}
-@media (min-width:900px){.bar nav a.navlink{display:inline}}
+@media (min-width:900px){.bar nav a.navlink{display:inline-flex;align-items:center;min-height:44px}}
+.bar nav a[aria-current]{color:var(--paper);text-decoration:underline;text-underline-offset:6px}
 .bar .btn{min-height:44px;padding:0 16px;font-size:11px}
 
 /* Rounded corners: 4px on controls, 8px on cards and panels */
@@ -46,3 +47,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .summary .steps>li,.mini .steps>li{border-radius:0 var(--r) var(--r) 0}
 .carcard,.lcard,.cmp-wrap,.why,.req,.oed{overflow:hidden}
 .note-us{border-radius:0 var(--r) var(--r) 0}
+
+/* Footer shared by the inner pages */
+.sitefoot{border-top:1px solid var(--line);padding:28px var(--pad) 48px;display:grid;gap:14px;font-size:12px;color:var(--faint)}
+.sitefoot nav,.footnav{display:flex;flex-wrap:wrap;gap:0 24px}
+.sitefoot nav a,.footnav a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;color:var(--dim)}
+.sitefoot nav a:hover,.footnav a:hover{color:var(--paper)}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

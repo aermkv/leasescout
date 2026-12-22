@@ -260,17 +260,17 @@ function previewBase() {
     const how = S.pay === "Cash" ? "paying cash" : S.pay === "My own loan" ? "with my own financing" : `financing over ${S.term} months with ${S.cashDown} down`;
     const tr = S.trade === "Yes" ? " I also have a trade-in" + (S.tradeCar ? ": " + S.tradeCar : "") + "." : "";
     // (the separate-trade ask and other extras are appended in previewText)
-    if (t === "brief") return `Hi Andres,\nBest out-the-door price on the ${car}${stock}, ${how}? Itemized, please.${tr}\n${n}`;
-    if (t === "business") return `Hi Andres,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
-    return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
+    if (t === "brief") return `Hi there,\nBest out-the-door price on the ${car}${stock}, ${how}? Itemized, please.${tr}\n${n}`;
+    if (t === "business") return `Hi there,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
+    return `Hi there, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
   }
   const l = termList(), andList = (a, w) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " " + w + " " + a[a.length - 1], mo = l.length ? andList(l, "and") + "-month" : "";
   const promoAsk = S.promo ? (l.length ? ", plus your best promoted term if it's different" : "") : "";
   const terms = mo ? `${mo}, ${S.miles}-mile` : `${S.miles}-mile`;
   const termWord = mo ? mo + " " : "";
-  if (t === "brief") return `Hi Andres,\nBest ${l.length ? l.join("/") + " mo" : "promoted-term"} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing${promoAsk}? Itemized in the email, please.\n${n}`;
-  if (t === "business") return `Hi Andres,\nI'm comparing written lease quotes on the ${car}${stock}: ${l.length ? andList(l, "or") + " months" : "your best promoted term"}, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}${promoAsk}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
-  return `Hi Andres, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing${promoAsk}? Itemized would be great.\nThanks,\n${n}`;
+  if (t === "brief") return `Hi there,\nBest ${l.length ? l.join("/") + " mo" : "promoted-term"} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing${promoAsk}? Itemized in the email, please.\n${n}`;
+  if (t === "business") return `Hi there,\nI'm comparing written lease quotes on the ${car}${stock}: ${l.length ? andList(l, "or") + " months" : "your best promoted term"}, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}${promoAsk}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
+  return `Hi there, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing${promoAsk}? Itemized would be great.\nThanks,\n${n}`;
 }
 
 function vSend() {
@@ -284,10 +284,6 @@ function vSend() {
     <div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" data-k="name" value="${esc(S.name)}"></div>
     <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" inputmode="email" data-k="email" value="${esc(S.email)}"></div>
   </div>
-  <div class="row2 group">
-    <div class="field"><label for="phone">Mobile <small>optional, for updates by text</small></label><input id="phone" type="tel" autocomplete="tel" data-k="phone" value="${esc(S.phone)}"></div>
-    <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-bottom:8px">Send me updates by</legend>${seg("updates", ["Email", "Text"], S.updates)}</fieldset>
-  </div>
   <fieldset class="group"><legend>Which address emails the dealers?</legend><div class="choices">
     ${senderCards.map((s) => `<button type="button" class="choice" style="min-height:130px" data-act="set" data-k="sender" data-v="${s.id}" aria-pressed="${S.sender === s.id}"><span class="mono">${s.tag}</span><span><span class="t" style="font-size:24px">${s.title}</span><br><span class="d">${s.body}</span></span></button>`).join("")}
   </div></fieldset>
@@ -300,6 +296,7 @@ function vSend() {
     <p>${esc(previewText())}</p>
     <span class="sig">Sent with help from Spec Scout, my buying assistant. I'm copied on this thread.</span>
   </div>
+  <input class="hp sr" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
   <div class="group" style="gap:14px">
     <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
@@ -320,12 +317,12 @@ function vDone() {
       <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Spec Scout send it instead</button></div>`;
   }
   return `<div class="done"><div class="step-head"><div class="mono" style="color:var(--ok)">Request received${r.id ? " · " + esc(r.id.slice(0, 8)) : ""}</div><h1 id="step-title" tabindex="-1">You're in.</h1>
-    <p>We'll look over your request and confirm by ${S.updates === "Text" ? "text" : "email"} before anything goes to a dealer.</p></div>
+    <p>We'll look over your request and confirm by email before anything goes to a dealer.</p></div>
     ${gmail}
     <ol class="timeline">
-      <li><span class="w">Today</span><span><b>We check the specs</b><br><span class="dim" style="font-size:14px">Which trims and packages match your must-haves, and which dealers in range carry them.</span></span></li>
-      <li><span class="w">Days 1–3</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
-      <li><span class="w">About day 4</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
+      <li><span class="w">First</span><span><b>We check the specs</b><br><span class="dim" style="font-size:14px">Which trims and packages match your must-haves, and which dealers in range carry them.</span></span></li>
+      <li><span class="w">Then</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
+      <li><span class="w">Usually within a week</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
     </ol>
     ${r.view ? `<div class="note" style="display:grid;gap:12px"><span>Your request has its own page: every dealer we contact, every offer and how each one grades. The link is in your confirmation email too.</span><a class="btn" href="${esc(r.view)}" style="justify-self:start">Track your request <span aria-hidden="true">→</span></a></div>` : ""}
     <button type="button" class="link" data-act="restart">Start another request</button></div>`;
@@ -382,7 +379,6 @@ function check(step) {
   if (step === "send") {
     if (!S.name.trim()) return "Add your name.";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return "Enter a valid email address.";
-    if (S.updates === "Text" && S.phone.replace(/\D/g, "").length < 10) return "Add a mobile number for text updates, or choose email.";
     if (!S.agreeSend || !S.agreeAi || !S.agreeData) return "Tick all three boxes to send your request.";
   }
   return "";
@@ -436,7 +432,7 @@ function go(delta) {
 
 async function submit() {
   busy = true; render();
-  const payload = Object.assign({}, S, { step: undefined, submitted: undefined, source: location.href, ua: navigator.userAgent });
+  const payload = Object.assign({}, S, { step: undefined, submitted: undefined, updates: "Email", website: (document.querySelector(".hp") || {}).value || "", source: (window.specscoutSource ? specscoutSource() : "") + " " + location.pathname, ua: navigator.userAgent });
   try {
     const r = await fetch("/api/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));

@@ -55,6 +55,14 @@ export async function storage(path, { method = "GET", body, type, json } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// Stops one address or one visitor from flooding a form (and our confirmation email from being used to spam someone).
+export const visitor = (req) => crypto.createHash("sha256").update(String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() + env("APP_SECRET", false)).digest("hex").slice(0, 24);
+export async function tooMany(table, email, perDay = 5) {
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const [mine, all] = await Promise.all([db(`${table}?select=id&email=eq.${encodeURIComponent(email)}&created_at=gte.${since}&limit=${perDay + 1}`), db(`${table}?select=id&created_at=gte.${since}&limit=151`)]).catch(() => [[], []]);
+  return mine.length >= perDay || all.length >= 150;
+}
+
 // Read-only link to a user's request page: /r/<id>.<token>
 export const viewToken = (id) => sign("view:" + id);
 export const viewUrl = (id) => `${siteUrl()}/r/${id}.${viewToken(id)}`;

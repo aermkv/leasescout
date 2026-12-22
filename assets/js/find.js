@@ -119,7 +119,7 @@ async function submit() {
   busy = true; render();
   try {
     const r = await fetch("/api/spec", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...F, sent: undefined, website: (document.querySelector(".hp") || {}).value || "", source: document.referrer.slice(0, 120) }) });
+      body: JSON.stringify({ ...F, sent: undefined, website: (document.querySelector(".hp") || {}).value || "", source: window.specscoutSource ? specscoutSource() : "" }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "That didn't go through.");
     F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id };

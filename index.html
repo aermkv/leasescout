@@ -8,7 +8,15 @@
 <meta name="theme-color" content="#0C0D0E">
 <meta property="og:title" content="Spec Scout — dealers compete, you don't">
 <meta property="og:description" content="Written lease and purchase quotes from dealers nationwide, negotiated and compared. Free while in beta.">
-<meta property="og:image" content="/assets/img/glc.jpg">
+<meta property="og:site_name" content="Spec Scout">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://specscout.io/assets/img/og.png">
+<meta property="og:url" content="https://specscout.io/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://specscout.io/">
+<link rel="icon" href="/assets/img/icon.svg" type="image/svg+xml"><link rel="icon" href="/assets/img/icon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/img/icon-180.png">
+<script defer src="/assets/js/src.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/site.css">
@@ -16,6 +24,7 @@
 .hero{position:relative;min-height:min(86vh,760px);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 .hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 45%}
 .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,13,14,.35) 0%,rgba(12,13,14,0) 30%,rgba(12,13,14,.6) 62%,rgba(12,13,14,.97) 100%)}
+@media (max-width:999px){.hero::after{background:linear-gradient(180deg,rgba(12,13,14,.55) 0%,rgba(12,13,14,.62) 45%,rgba(12,13,14,.97) 100%)}}
 .hero-in{position:relative;z-index:1;padding:0 var(--pad) 40px;display:grid;gap:28px}
 .hero h1{font-size:clamp(64px,13vw,150px)}
 .hero p{font-size:17px;color:#E2E2DE;max-width:44ch}
@@ -28,7 +37,7 @@ section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
 .stat+.stat{padding-left:16px;border-left:1px solid var(--line)}
 .stat:nth-child(3){border-left:0;padding-left:0;border-top:1px solid var(--line)}
 .stat:nth-child(4){border-top:1px solid var(--line)}
-.stat b{font-family:var(--display);font-stretch:70%;font-weight:900;font-size:clamp(48px,9vw,88px);line-height:.9}
+.stat b{font-family:var(--display);font-stretch:70%;font-weight:900;font-size:clamp(42px,9vw,88px);line-height:.9}
 @media (min-width:900px){.stats{grid-template-columns:1fr 1fr 1.5fr 1fr}.stat:nth-child(3),.stat:nth-child(4){border-top:0}.stat:nth-child(3){border-left:1px solid var(--line);padding-left:16px}}
 .steps{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
 .steps li{background:var(--ink);padding:24px;display:grid;gap:10px;align-content:start}
@@ -50,6 +59,12 @@ section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
 .cars img{aspect-ratio:4/3;object-fit:cover;width:100%}
 .cars b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:22px;text-transform:uppercase;line-height:1}
 @media (min-width:900px){.cars{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.tools{display:grid;gap:12px}
+.tools a{display:grid;gap:10px;align-content:start;padding:24px;border:1px solid var(--line2);border-radius:var(--r);text-decoration:none;background:var(--raise)}
+.tools a:hover{border-color:var(--paper)}
+.tools b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:28px;line-height:1;text-transform:uppercase}
+.tools .go{margin-top:6px;color:var(--signal)}
+@media (min-width:900px){.tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
 footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:var(--faint)}
 </style>
 </head>
@@ -58,8 +73,7 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
   <a class="brand" href="/">Spec Scout</a>
   <nav aria-label="Main" class="mono">
     <a class="navlink" href="#how">How it works</a>
-    <a class="navlink" href="#results">First run</a>
-    <a class="navlink" href="#rules">Ground rules</a>
+    <a class="navlink" href="#results">Results</a>
     <a class="navlink" href="/find/">Car finder</a>
     <a class="navlink" href="/grade">Grade an offer</a>
     <a class="btn" href="/start/">Start <span aria-hidden="true">→</span></a>
@@ -77,21 +91,30 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
     <div class="side">
       <p>Tell us the cars you're weighing. We get itemized lease or purchase quotes in writing from dealers near you, or anywhere in the country, push back on marked-up rates and fees, and hand you one comparison. You only talk to the dealer that wins.</p>
       <a class="btn" href="/start/">Start a search <span aria-hidden="true">→</span></a>
-      <a class="link" href="/grade">Already have an offer? Grade it free →</a>
+      <a class="btn ghost" href="/grade">Grade an offer you have <span aria-hidden="true">→</span></a>
       <span class="credit">Photo: Dinkun Chen, CC BY-SA 4.0, edited</span>
     </div>
   </div>
 </section>
 
+<section class="band" id="tools">
+  <div class="head"><h2 class="h2">Where are you with it?</h2></div>
+  <div class="tools">
+    <a href="/grade"><span class="mono faint">I have an offer</span><b>Grade it</b><span class="dim" style="font-size:14px">Upload a photo or PDF of the dealer's numbers. You get a grade in seconds, the real monthly cost, and what to push back on.</span><span class="mono go">Grade an offer →</span></a>
+    <a href="/start"><span class="mono faint">I know which cars</span><b>Get quotes</b><span class="dim" style="font-size:14px">New cars, lease or buy. We collect itemized quotes from dealers, grade each one and negotiate.</span><span class="mono go">Start a search →</span></a>
+    <a href="/find"><span class="mono faint">I need one exact spec</span><b>Find the car</b><span class="dim" style="font-size:14px">New, used or certified, down to the options. We check listings nationwide and ask for the out-the-door price.</span><span class="mono go">Open the car finder →</span></a>
+  </div>
+</section>
+
 <section class="band" id="results">
-  <div class="head"><h2 class="h2">The first run</h2><p class="dim" style="font-size:14px;max-width:52ch">One shopper, five models, Miami, November 2026. A single search, so an example, not a promise.</p></div>
+  <div class="head"><h2 class="h2">The first run</h2><p class="dim" style="font-size:14px;max-width:52ch">The founder's own search: five models, Miami, November 2026. One search, so an example, not a promise.</p></div>
   <div class="stats">
     <div class="stat"><span class="mono dim">Dealers emailed</span><b>19</b></div>
     <div class="stat"><span class="mono dim">Written quotes</span><b>10</b></div>
-    <div class="stat"><span class="mono dim">Lexus UX 300h, one dealer</span><b>$799 → $589</b><span class="dim" style="font-size:13px">a month, tax in, nothing due at signing</span></div>
-    <div class="stat"><span class="mono dim">Saved over 36 months</span><b style="color:var(--signal)">$7,560</b></div>
+    <div class="stat"><span class="mono dim">Lexus UX 300h, one dealer</span><b>$799 → $589</b><span class="dim" style="font-size:13px">a month, tax in, nothing due at signing. Same trim, a similar car.</span></div>
+    <div class="stat"><span class="mono dim">Lower over 36 months</span><b style="color:var(--signal)">$7,560</b></div>
   </div>
-  <p class="dim" style="font-size:14px;max-width:72ch;margin-top:24px">Five days of written counter-offers. It started when the dealer's marked-up money factor was pointed out, and finished with competing quotes from other dealers.</p>
+  <p class="dim" style="font-size:14px;max-width:72ch;margin-top:24px">Five days of written counter-offers. It started when the dealer's high money factor was pointed out, and finished with competing quotes from other dealers. He ended up not leasing a car, so these are written offers, not a signed deal.</p>
 </section>
 
 <section class="band" id="how">
@@ -130,7 +153,8 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
 </main>
 
 <footer>
-  <p style="max-width:70ch">Spec Scout is a free beta service. Quotes come from dealers and are subject to credit approval and stock. <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
+  <nav aria-label="Footer" class="mono footnav"><a href="/start">Get quotes</a><a href="/grade">Grade an offer</a><a href="/find">Car finder</a><a href="/r/demo">Example request</a><a href="mailto:hello@specscout.io">hello@specscout.io</a></nav>
+  <p style="max-width:70ch">Spec Scout is a free beta service run by Anton Ermakov in Miami Beach, FL. Not a dealer, broker or lender. Quotes come from dealers and are subject to credit approval and stock. <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
   <p class="credit" style="max-width:80ch">Photos: Wikimedia Commons, CC BY-SA 4.0, edited. Lexus UX: Alexander Migl · Mercedes GLC: Dinkun Chen, Damian B Oh · Honda CR-V: Dinkun Chen · BMW X3: Alexander-93 · Audi Q5: Alexander Migl.</p>
 </footer>
 </body>
