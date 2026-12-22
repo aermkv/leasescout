@@ -103,7 +103,7 @@ async function read(payload, from) {
     for (const [k, v] of Object.entries(o)) {
       if (k === "type") continue;
       if (k === "first_in_das" || k === "tax_in_monthly") { S[k] = v ? "yes" : "no"; continue; }
-      S[k] = String(v); keys.push(k);
+      S[k] = String(v); if (!["adj_cap", "mf_derived", "discount", "discount_pct"].includes(k)) keys.push(k);
     }
     if (o.apr != null && o.mf == null && S.type === "lease") { S.mf = String(o.apr); keys.push("mf"); }
     if (j.car) { S.car = j.car; keys.push("car"); }
@@ -122,7 +122,10 @@ async function readFile(f0) {
 
 document.addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k) return;
-  S[k] = e.target.value; save();
+  S[k] = e.target.value;
+  if (k === "mf" || k === "monthly") delete S.mf_derived;
+  if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
+  save();
   e.target.closest(".field")?.classList.remove("ai");
   if (!["car", "dealer"].includes(k)) { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); }
 });
