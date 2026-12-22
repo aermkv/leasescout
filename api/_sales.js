@@ -54,7 +54,7 @@ export async function findSales(car, { used } = {}) {
     }
   } catch { /* model-level numbers are still useful */ }
   const p = list.map((r) => Math.round(+r.sale_price)).sort((a, b) => a - b), dates = list.map((r) => r.date_of_vehicle_sale.slice(0, 10)).sort(), miles = list.map((r) => +r.odometer_reading).filter((x) => x > 0).sort((a, b) => a - b);
-  const name = `${exact ? id.year + " " : ""}${id.make} ${id.family.length < 4 ? id.family.toUpperCase() : id.family.replace(/\b[a-z]/g, (x) => x.toUpperCase())}${trim ? " " + trim : ""}`;
+  const name = `${exact ? id.year + " " : ""}${id.make} ${id.family.split(" ").map((w) => w.length < 4 || /\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(" ").replace(/^BZ/, "bZ").replace("Mach-e", "Mach-E")}${id.power === "phev" ? " plug-in" : ""}${trim ? " " + trim : ""}`;
   return { name, kind: kind.toLowerCase(), trim: !!trim, n: p.length, low: at(p, 0.25), mid: at(p, 0.5), high: at(p, 0.75), from: dates[0], to: dates[dates.length - 1], miles: kind === "Used" && miles.length ? at(miles, 0.5) : null,
     recent: list.slice(0, 4).map((r) => ({ price: Math.round(+r.sale_price), date: r.date_of_vehicle_sale.slice(0, 10), ...(kind === "Used" && +r.odometer_reading ? { miles: +r.odometer_reading } : {}) })) };
 }
