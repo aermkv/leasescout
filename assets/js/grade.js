@@ -82,26 +82,44 @@ export function effectivePct(o) {
 const REL_CURVE = [[0.9, 0], [1, 5], [1.1, 14], [1.2, 26], [1.35, 42], [1.5, 50]];
 const curve = (C, p) => { if (p <= C[0][0]) return C[0][1]; for (let i = 1; i < C.length; i++) { const [x1, y1] = C[i], [x0, y0] = C[i - 1]; if (p <= x1) return y0 + (y1 - y0) * (p - x0) / (x1 - x0); } return C[C.length - 1][1]; };
 const median = (a) => { const b = [...a].sort((x, y) => x - y), i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
-// How the offer compares with recent offers on the same model. Returns { ratio, weight } for the cost score, or null.
+// How the offer compares with recent offers on the same model. Real offers (dealer quotes, offers graded here) come first;
+// automakers' ads only fill in when there are none. Returns { ratio, weight } for the cost score, or null.
 function marketFindings(o, comps, msrp, F, A, metrics) {
   const mine = effectivePct(o), list = comps && comps.list || []; if (!mine || !list.length) return null;
-  const near = list.slice(0, 3), bench = median(near.map((c) => c.pct)), ratio = mine / bench, diff = (mine - bench) / 100 * msrp;
-  metrics.market = round(bench, 2); metrics.vsMarket = Math.round((ratio - 1) * 100);
-  const n = near.length === 1 ? "The closest recent offer we have on this model costs" : `The ${near.length} closest recent offers on this model cost`;
-  const say = `${n} about ${round(bench, 2)}% of MSRP a month before tax. This one is ${round(mine, 2)}%`;
+  const real = list.filter((c) => c.src !== "ad"), near = real.length ? real.slice(0, 5) : list.slice(0, 3);
+  const bench = median(near.map((c) => c.pct)), ratio = mine / bench, diff = (mine - bench) / 100 * msrp;
+  metrics.market = round(bench, 2); metrics.vsMarket = Math.round((ratio - 1) * 100); metrics.realOffers = real.length;
+  const who = real.length >= 2 ? `${near.length} real offers on this model cost` : real.length === 1 ? "The one real offer we have on this model costs" : "The automaker's advertised leases on this model cost";
+  const say = `${who} about ${round(bench, 2)}% of MSRP a month before tax. This one is ${round(mine, 2)}%`;
   if (ratio <= 0.93) F.push(["good", `${say}, about ${money(-diff)}/mo better.`]);
   else if (ratio <= 1.07) F.push(["good", `${say}, about the same.`]);
   else F.push([ratio <= 1.2 ? "warn" : "bad", `${say}, about ${money(diff)}/mo more.`]);
   if (ratio > 1.07) {
-    const c = near.find((x) => x.src === "ad" && x.pct <= bench) || near.find((x) => x.pct <= bench);
-    A.push(`Get closer to ${c.src === "ad" ? `the automaker's advertised lease` : "another recent offer"}: ${c.car} at ${money(c.monthly)}/mo for ${c.term} months with ${money(c.das)} due${c.taxed ? ", tax included" : ", before tax and dealer fees"}.`);
+    const c = near.find((x) => x.src !== "ad" && x.pct < mine) || near.find((x) => x.pct <= bench);
+    if (c) A.push(`Get closer to ${c.src === "ad" ? "the automaker's advertised lease" : "another recent offer"}: ${c.car} at ${money(c.monthly)}/mo for ${c.term} months with ${money(c.das)} due${c.taxed ? ", tax included" : ", before tax and dealer fees"}.`);
   }
-  return { ratio, weight: near.length > 1 ? 0.5 : 0.35 };
+  return { ratio, weight: real.length >= 2 ? 0.5 : real.length ? 0.35 : 0.25 };
+}
+// Recorded sale prices (Washington State titles; plug-in cars only) against this offer's selling price.
+const day = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function salesFindings(comps, selling, F, A, add, metrics) {
+  const s = comps && comps.sales; if (!s || selling == null) return;
+  const head = `${s.n.toLocaleString("en-US")} ${s.kind} ${s.name}s sold in Washington State since ${day(s.from)}`;
+  metrics.salesMid = s.mid;
+  const span = `half went for ${money(s.low)} to ${money(s.high)}`;
+  if (!s.trim) return F.push(["info", `${head}, all trims; ${span}. This one's price is ${money(selling)}.`]);
+  if (selling <= s.low) F.push(["good", `${head}; ${span}. At ${money(selling)}, this is cheaper than three out of four.`]);
+  else if (selling <= s.high) F.push(["info", `${head}; ${span}. ${money(selling)} is in the normal range (middle price ${money(s.mid)}).`]);
+  else {
+    F.push(["warn", `${head}; ${span}. ${money(selling)} is higher than three out of four. Extra options could explain it.`]);
+    A.push(`Get the price closer to what others paid: around ${money(s.mid)} before tax.`);
+    if (!(metrics.discount >= 5)) add(-5);
+  }
 }
 function discountMarket(comps, metrics, F) {
   const d = comps && comps.discounts || []; if (!d.length || metrics.discount == null) return;
   const m = round(median(d), 1); metrics.marketDiscount = m;
-  F.push([metrics.discount >= m - 1 ? "good" : "warn", `${d.length === 1 ? "A recent dealer quote on this model was" : `${d.length} recent dealer quotes on this model were`} ${m}% off MSRP${d.length > 1 ? " (median)" : ""}; this one is ${metrics.discount}%.`]);
+  F.push([metrics.discount >= m - 1 ? "good" : "warn", `${d.length === 1 ? "One real dealer quote on this model was" : `${d.length} real dealer quotes on this model were`} ${m}% off MSRP${d.length > 1 ? " (median)" : ""}; this one is ${metrics.discount}%.`]);
 }
 
 export function gradeLease(o, comps) {
@@ -141,6 +159,7 @@ export function gradeLease(o, comps) {
   discountFindings(msrp, selling, F, A, (n) => add(n));
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
   discountMarket(comps, metrics, F);
+  salesFindings(comps, selling, F, A, (n) => add(n), metrics);
 
   if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8); }
   else {
@@ -199,6 +218,7 @@ export function gradeBuy(o, comps) {
   discountFindings(msrp, selling, F, A, add);
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
   discountMarket(comps, metrics, F);
+  salesFindings(comps, selling, F, A, (n) => add(n), metrics);
   if (rebates) F.push(["info", `${money(rebates)} in rebates or incentives applied.`]);
 
   if (otd == null) { F.push(["warn", "No out-the-door price. Without it, fees and add-ons can show up at signing."]); A.push("An out-the-door price in writing: car, fees, taxes, everything."); add(-12, true); }
@@ -246,17 +266,22 @@ export function gradeBuy(o, comps) {
 export const gradeOffer = (o, comps) => {
   const g = o && o.type === "buy" ? gradeBuy(o, comps) : gradeLease(o || {}, comps);
   if (g.kind === "lease" && comps && comps.list && comps.list.length) g.comps = comps.list;
+  if (comps && comps.sales) g.sales = comps.sales;
   return g;
 };
 // The comparison offers as a small list, used on /grade, /r and /admin.
 const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export function compsHtml(g) {
-  if (!g || !g.comps || !g.comps.length) return "";
+  if (!g) return "";
   const mon = (d) => new Date(d + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  return `<div class="comps"><div class="mono">Recent offers on this model</div><ul>${g.comps.map((c) => `<li><div><b>${escHtml(c.car)}</b><span>${escHtml(c.label)} · ${mon(c.date)}</span></div><div><b>${money(c.monthly)}/mo</b><span>${escHtml(c.term)} mo · ${money(c.das)} due · ${c.approx ? "about " : ""}${money(c.msrp)} MSRP${c.miles ? ` · ${c.miles / 1000}k mi` : ""}</span></div><div class="cp"><b>${round(c.pct, 2)}%</b><span>of MSRP/mo</span></div></li>`).join("")}</ul>
-    <p>Percentages are the full cost before sales tax. Advertised leases leave out dealer fees and assume top credit, so a real quote usually runs a little higher.</p></div>`;
+  const list = g.comps || [], real = list.filter((c) => c.src !== "ad"), ads = list.filter((c) => c.src === "ad"), s = g.sales;
+  const row = (c) => `<li><div><b>${escHtml(c.car)}</b><span>${escHtml(c.label)} · ${mon(c.date)}</span></div><div><b>${c.from ? "from " : ""}${money(c.monthly)}/mo</b><span>${escHtml(c.term)} mo · ${money(c.das)} due${c.taxed ? " · tax included" : ""} · ${c.approx ? "about " : ""}${money(c.msrp)} MSRP${c.miles ? ` · ${c.miles / 1000}k mi` : ""}</span></div><div class="cp"><b>${round(c.pct, 2)}%</b><span>of MSRP/mo</span></div></li>`;
+  const block = (title, body) => `<div class="comps"><div class="mono">${title}</div>${body}</div>`;
+  return (real.length ? block("Real offers on this model", `<ul>${real.map(row).join("")}</ul>`) : "")
+    + (s ? block("What people paid", `<ul>${s.recent.map((r) => `<li><div><b>${money(r.price)}</b><span>${r.miles ? r.miles.toLocaleString("en-US") + " miles" : "New"}</span></div><div class="cp"><span>${day(r.date)}</span></div></li>`).join("")}</ul>
+      <p>Latest of ${s.n.toLocaleString("en-US")} ${s.kind} ${escHtml(s.name)} sales; middle price ${money(s.mid)}${s.miles ? ` at about ${s.miles.toLocaleString("en-US")} miles` : ""}. Reported on title records, so options and fees can differ. Source: <a href="https://data.wa.gov/d/rpr4-cgyd" target="_blank" rel="noopener">Washington State Dept. of Licensing</a> (ODbL).</p>`) : "")
+    + (ads.length ? block(real.length ? "Automaker ads, for reference" : "No real offers yet. Automaker ads, for reference", `<ul>${ads.map(row).join("")}</ul><p>Ads leave out dealer fees and tax and assume top credit, so a real quote usually runs a little higher.</p>`) : "");
 }
-
 // The number offers are ranked by: effective monthly for leases, out-the-door price for purchases.
 export const rankValue = (g) => g ? (g.kind === "buy" ? g.metrics.otd ?? null : g.metrics.effective ?? null) : null;
 

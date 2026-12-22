@@ -6,7 +6,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const KEY = "specscout-grade-v1";
 const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000" };
 let S = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...blank }; } })();
-let comps = null, compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
+let comps = null, sales = null, salesCar = "", compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
 let reading = false, err = "", ai = null, paste = false; // ai: { from, notes, keys }
 
 // [key, label, hint, wide]
@@ -32,8 +32,9 @@ const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button t
 
 function offer() { const o = { ...S }; delete o.car; delete o.dealer; delete o.name; delete o.email; delete o.details; delete o.zip; return o; }
 
+const market = () => comps || sales ? { ...(comps || { list: [], discounts: [] }), sales } : null;
 function resultHtml() {
-  const g = gradeOffer(offer(), comps);
+  const g = gradeOffer(offer(), market());
   if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Fill in the numbers and the grade appears here as you type.</p></div>`;
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   const m = g.metrics, lease = g.kind === "lease";
@@ -48,7 +49,7 @@ function resultHtml() {
 }
 
 function floatHtml() {
-  const g = gradeOffer(offer(), comps);
+  const g = gradeOffer(offer(), market());
   return g.grade ? `<a class="gfloat" href="#result"><span class="gbadge g${g.grade}">${g.grade}</span><span>${esc(g.verdict)}</span><span class="mono">See why ↓</span></a>` : "";
 }
 function uploadHtml() {
@@ -91,8 +92,14 @@ function loadComps(wait = 500) {
     let c = null;
     if (String(S.car || "").trim().length > 4) try { c = (await (await fetch("/api/comps?" + key)).json()).comps || null; } catch { /* grade without them */ }
     if (compsKey !== key) return;
-    comps = c; paint();
+    comps = c; paint(); loadSales();
   }, wait);
+}
+async function loadSales() {
+  const car = String(S.car || "").trim(); if (car === salesCar) return;
+  salesCar = car; sales = null;
+  if (car.length < 5) return;
+  try { const j = await (await fetch("/api/comps?sales=1&car=" + encodeURIComponent(car))).json(); if (salesCar === car) { sales = j.sales || null; if (sales) paint(); } } catch { if (salesCar === car) salesCar = ""; }
 }
 const paint = () => { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -128,7 +135,7 @@ async function read(payload, from) {
     comps = j.comps || null;
     ai = { from, notes: j.notes || [], keys }; paste = false; save();
   } catch (x) { err = x.message; }
-  reading = false; render();
+  reading = false; render(); if (!err) loadSales();
   if (ai && !err) document.querySelector(".aiok")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 async function readFile(f0) {
@@ -158,7 +165,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "drop" && !reading) $("#file").click();
   if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
   if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }
-  if (b.id === "clear") { S = { ...blank }; comps = null; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
+  if (b.id === "clear") { S = { ...blank }; comps = null; sales = null; salesCar = ""; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
 });
 render();
 loadComps(0);

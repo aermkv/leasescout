@@ -360,10 +360,17 @@ export default [
 {"make":"Honda","year":2026,"trim":"Pilot EX-L AWD","monthly":419,"term":36,"das":5499,"msrp":48390,"miles":10000,"src":"ad","date":"2026-12"},
 {"make":"Honda","year":2026,"trim":"Pilot EX-L 2WD","monthly":419,"term":36,"das":4499,"msrp":46290,"miles":10000,"src":"ad","date":"2026-12"},
 {"make":"Lexus","year":2026,"trim":"UX 300h Premium FWD","monthly":589,"term":36,"das":0,"msrp":43762,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":41468},
+{"make":"Lexus","year":2026,"trim":"UX 300h Premium FWD","monthly":629.33,"term":36,"das":0,"msrp":44262,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":43762},
 {"make":"Lexus","year":2026,"trim":"UX 300h Premium FWD","monthly":729,"term":36,"das":2475,"msrp":44533,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":43458},
-{"make":"Lexus","year":2026,"trim":"UX 300h Premium AWD","monthly":623.57,"term":36,"das":0,"msrp":44743,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":42243},
+{"make":"Lexus","year":2026,"trim":"UX 300h Premium AWD","monthly":623.57,"term":36,"das":0,"msrp":44743,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":42243,"q":"uxa"},
+{"make":"Lexus","year":2026,"trim":"UX 300h Premium AWD","monthly":565,"term":42,"das":0,"msrp":44743,"miles":7500,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":42243,"q":"uxa","from":true},
+{"make":"Lexus","year":2026,"trim":"UX 300h","monthly":611,"term":36,"das":0,"msrp":43815,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":41315,"q":"uxb","from":true},
+{"make":"Lexus","year":2026,"trim":"UX 300h","monthly":564,"term":42,"das":0,"msrp":43815,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":41315,"q":"uxb","from":true},
 {"make":"Honda","year":2027,"trim":"CR-V Hybrid Sport Touring AWD","monthly":588.34,"term":36,"das":0,"msrp":44400,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":41407},
-{"make":"Audi","year":2026,"trim":"Q5 Premium Plus","monthly":733.54,"term":36,"das":0,"msrp":60445,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":54445},
+{"make":"Honda","year":2027,"trim":"CR-V Hybrid Sport Touring","monthly":null,"term":36,"das":null,"msrp":44955,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":40990},
+{"make":"Audi","year":2026,"trim":"Q5 Premium Plus","monthly":763.61,"term":36,"das":0,"msrp":60445,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":54445,"q":"q5"},
+{"make":"Audi","year":2026,"trim":"Q5 Premium Plus","monthly":733.54,"term":36,"das":0,"msrp":60445,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","selling":54445,"q":"q5","note":"with loyalty credit"},
 {"make":"Mercedes-Benz","year":2026,"trim":"GLC 300 4MATIC","monthly":728,"term":36,"das":0,"msrp":59760,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","payments":35},
-{"make":"Mercedes-Benz","year":2026,"trim":"GLC 300 4MATIC","monthly":746.86,"term":36,"das":0,"msrp":61435,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","payments":35}
+{"make":"Mercedes-Benz","year":2026,"trim":"GLC 300 4MATIC","monthly":746.86,"term":36,"das":0,"msrp":61435,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","payments":35,"q":"glc"},
+{"make":"Mercedes-Benz","year":2026,"trim":"GLC 300 4MATIC","monthly":711.55,"term":24,"das":0,"msrp":61435,"miles":10000,"src":"dealer","date":"2026-11","tax":7,"region":"South Florida","payments":23,"q":"glc"}
 ];

@@ -2,6 +2,7 @@
 // Body: { id?, request_id, dealer, dealer_city?, car?, stage, offer?, note?, visible?, delete? }
 import { handle, send, readJson, db, isAdmin } from "../_lib.js";
 import { findComps } from "../_comps.js";
+import { findSales } from "../_sales.js";
 import { gradeOffer, cleanOffer } from "../../assets/js/grade.js";
 
 const STAGES = ["contacted", "replied", "quoted", "negotiating", "final", "passed"];
@@ -17,7 +18,8 @@ export default handle(async (req, res) => {
   if (!str(b.dealer, 120)) return send(res, 400, { error: "Add the dealer's name." });
   const offer = b.offer ? cleanOffer(b.offer) : null;
   const hasNumbers = offer && Object.keys(offer).some((k) => k !== "type" && k !== "first_in_das" && k !== "tax_in_monthly");
-  const comps = hasNumbers ? await findComps(str(b.car, 120), offer, { skip: b.id }).catch(() => null) : null;
+  const [found, sales] = hasNumbers ? await Promise.all([findComps(str(b.car, 120), offer, { skip: b.id }).catch(() => null), findSales(str(b.car, 120)).catch(() => null)]) : [];
+  const comps = found || sales ? { ...(found || { list: [], discounts: [] }), sales } : null;
   const row = {
     dealer: str(b.dealer, 120), dealer_city: str(b.dealer_city, 80), car: str(b.car, 120),
     stage: STAGES.includes(b.stage) ? b.stage : "contacted", note: str(b.note, 1000), visible: b.visible !== false,
