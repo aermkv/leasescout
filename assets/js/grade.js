@@ -104,7 +104,7 @@ function marketFindings(o, comps, msrp, F, A, metrics) {
 const day = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 function salesFindings(comps, selling, F, A, add, metrics) {
   const s = comps && comps.sales; if (!s || selling == null) return;
-  const head = `${s.n.toLocaleString("en-US")} ${s.kind} ${s.name}s sold in Washington State since ${day(s.from)}`;
+  const head = `Washington State recorded ${s.n.toLocaleString("en-US")} sales of a ${s.kind} ${s.name} since ${day(s.from)}`;
   metrics.salesMid = s.mid;
   const span = `half went for ${money(s.low)} to ${money(s.high)}`;
   if (!s.trim) return F.push(["info", `${head}, all trims; ${span}. This one's price is ${money(selling)}.`]);
