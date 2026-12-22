@@ -64,13 +64,47 @@ export function deriveOffer(o0) {
 }
 // Points off for effective cost as a % of MSRP, interpolated so a few dollars never flips a grade by a big step.
 const COST_CURVE = [[0.9, 0], [1.0, 4], [1.1, 9], [1.2, 15], [1.3, 21], [1.45, 30], [1.6, 40], [1.8, 50]];
-function costPenalty(p) {
-  if (p <= COST_CURVE[0][0]) return 0;
-  for (let i = 1; i < COST_CURVE.length; i++) { const [x1, y1] = COST_CURVE[i], [x0, y0] = COST_CURVE[i - 1]; if (p <= x1) return y0 + (y1 - y0) * (p - x0) / (x1 - x0); }
-  return 50;
+const costPenalty = (p) => curve(COST_CURVE, p);
+
+// Number of monthly payments left after signing. Usually the first one is part of due at signing; on some "$0 due" or
+// sign-and-drive leases the brand waives it, which dealers show as 35 payments on a 36-month lease.
+function paymentsAfter(o, term) {
+  const n = num(o.payments), m = num(o.monthly) || 0, das = num(o.das) || 0;
+  if (n != null && n > 0 && n <= term) return n;
+  return term - (o.first_in_das !== false && o.first_in_das !== "no" && das > 0 && das >= m * 0.98 ? 1 : 0);
+}
+// Effective monthly cost before sales tax, as a % of MSRP: the number offers on the same model are compared by.
+export function effectivePct(o) {
+  const m = num(o.monthly), msrp = num(o.msrp), term = num(o.term) || 36; if (!m || !msrp) return null;
+  const tax = num(o.tax) || (o.tax_in_monthly && o.tax_in_monthly !== "no" ? num(o.tax_rate) || 7 : 0);
+  return round((m / (1 + tax / 100) * paymentsAfter(o, term) + (num(o.das) || 0)) / term / msrp * 100, 3);
+}
+const REL_CURVE = [[0.9, 0], [1, 5], [1.1, 14], [1.2, 26], [1.35, 42], [1.5, 50]];
+const curve = (C, p) => { if (p <= C[0][0]) return C[0][1]; for (let i = 1; i < C.length; i++) { const [x1, y1] = C[i], [x0, y0] = C[i - 1]; if (p <= x1) return y0 + (y1 - y0) * (p - x0) / (x1 - x0); } return C[C.length - 1][1]; };
+const median = (a) => { const b = [...a].sort((x, y) => x - y), i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; };
+// How the offer compares with recent offers on the same model. Returns { ratio, weight } for the cost score, or null.
+function marketFindings(o, comps, msrp, F, A, metrics) {
+  const mine = effectivePct(o), list = comps && comps.list || []; if (!mine || !list.length) return null;
+  const near = list.slice(0, 3), bench = median(near.map((c) => c.pct)), ratio = mine / bench, diff = (mine - bench) / 100 * msrp;
+  metrics.market = round(bench, 2); metrics.vsMarket = Math.round((ratio - 1) * 100);
+  const n = near.length === 1 ? "The closest recent offer we have on this model costs" : `The ${near.length} closest recent offers on this model cost`;
+  const say = `${n} about ${round(bench, 2)}% of MSRP a month before tax. This one is ${round(mine, 2)}%`;
+  if (ratio <= 0.93) F.push(["good", `${say}, about ${money(-diff)}/mo better.`]);
+  else if (ratio <= 1.07) F.push(["good", `${say}, about the same.`]);
+  else F.push([ratio <= 1.2 ? "warn" : "bad", `${say}, about ${money(diff)}/mo more.`]);
+  if (ratio > 1.07) {
+    const c = near.find((x) => x.src === "ad" && x.pct <= bench) || near.find((x) => x.pct <= bench);
+    A.push(`Get closer to ${c.src === "ad" ? `the automaker's advertised lease` : "another recent offer"}: ${c.car} at ${money(c.monthly)}/mo for ${c.term} months with ${money(c.das)} due${c.taxed ? ", tax included" : ", before tax and dealer fees"}.`);
+  }
+  return { ratio, weight: near.length > 1 ? 0.5 : 0.35 };
+}
+function discountMarket(comps, metrics, F) {
+  const d = comps && comps.discounts || []; if (!d.length || metrics.discount == null) return;
+  const m = round(median(d), 1); metrics.marketDiscount = m;
+  F.push([metrics.discount >= m - 1 ? "good" : "warn", `${d.length === 1 ? "A recent dealer quote on this model was" : `${d.length} recent dealer quotes on this model were`} ${m}% off MSRP${d.length > 1 ? " (median)" : ""}; this one is ${metrics.discount}%.`]);
 }
 
-export function gradeLease(o) {
+export function gradeLease(o, comps) {
   o = deriveOffer(o).offer;
   const F = [], A = []; let score = 100, incomplete = false;
   const add = (n, inc) => { score += n; if (inc) incomplete = true; };
@@ -79,21 +113,23 @@ export function gradeLease(o) {
   const resPct = num(o.residual_pct), resAmt = num(o.residual_amt);
   const residual = resAmt != null ? resAmt : resPct != null && msrp != null ? msrp * resPct / 100 : null;
   // The first payment can only be "included" if what's due at signing covers it.
-  const firstIn = o.first_in_das !== false && o.first_in_das !== "no" && das >= (num(o.monthly) || 0) * 0.98 && das > 0;
+  const after = paymentsAfter(o, term), firstIn = after < term, waived = firstIn && das < (num(o.monthly) || 0) * 0.98;
   const metrics = {};
 
   if (monthly == null) return { kind: "lease", grade: null, score: null, incomplete: true, verdict: "Need a monthly payment to grade this", metrics, findings: [["warn", "No monthly payment yet."]], asks: ["The monthly payment, due at signing, selling price, money factor and residual."] };
-  const total = monthly * term + das - (firstIn ? monthly : 0);
+  const total = monthly * after + das;
   const eff = total / term;
   metrics.effective = round(eff); metrics.total = Math.round(total); metrics.term = term;
-  F.push(["info", `Effective cost ${money(eff)}/mo: ${money(monthly)} × ${term} months plus ${money(das)} due at signing${firstIn && das ? " (first payment included)" : ""}, ${money(total)} in total.`]);
+  F.push(["info", `Effective cost ${money(eff)}/mo: ${money(monthly)} × ${waived ? `${after} payments` : `${term} months`} plus ${money(das)} due at signing${waived ? ` over ${term} months` : firstIn && das ? " (first payment included)" : ""}, ${money(total)} in total.`]);
 
   if (dasIn == null) { F.push(["warn", "Due at signing isn't listed, so the real cost could be higher than this."]); A.push("The total due at signing, itemized."); add(-3, true); }
   if (msrp != null) {
     const r = eff / msrp; metrics.onePct = round(r * 100, 2);
     const miles = num(o.miles) || 10000;
     const note = miles > 12000 ? ` (with ${miles.toLocaleString()} miles a year, a little higher is fair)` : "";
-    const p = r * 100; add(-costPenalty(p));
+    const p = r * 100, mk = marketFindings(o, comps, msrp, F, A, metrics);
+    // With recent offers on the same model to go by, half the cost score comes from them and half from the general rule.
+    add(-(mk ? costPenalty(p) * (1 - mk.weight) + curve(REL_CURVE, mk.ratio) * mk.weight : costPenalty(p)));
     if (p <= 1) F.push(["good", `${metrics.onePct}% of MSRP per month, at or under the classic 1% benchmark. Excellent.`]);
     else if (p <= 1.15) F.push(["good", `${metrics.onePct}% of MSRP per month. With today's rates, that's a good lease.`]);
     else if (p <= 1.3) F.push(["warn", `${metrics.onePct}% of MSRP per month, about average; strong deals land near 1–1.15%${note}.`]);
@@ -104,6 +140,7 @@ export function gradeLease(o) {
   // Only a missing piece of the total cost (MSRP, due at signing) caps a lease at C; other gaps just cost points.
   discountFindings(msrp, selling, F, A, (n) => add(n));
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
+  discountMarket(comps, metrics, F);
 
   if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8); }
   else {
@@ -135,7 +172,7 @@ export function gradeLease(o) {
     const cap = selling + (num(o.acq_fee) || 0) + (num(o.doc_fee) || 0) + (num(o.addons) || 0) - (num(o.rebates) || 0);
     const base = (cap - residual) / term + (cap + residual) * mf;
     const rate = o.tax_in_monthly && o.tax_in_monthly !== "no" ? (num(o.tax_rate) ?? 7) / 100 : 0;
-    const paid = (monthly / (1 + rate)) * term + das - (firstIn ? monthly : 0) * (rate ? 1 / (1 + rate) : 1);
+    const paid = (monthly / (1 + rate)) * term + das - (term - after) * monthly / (1 + rate);
     const expect = base * term;
     const gap = paid - expect;
     metrics.mathMonthly = round(base);
@@ -151,7 +188,7 @@ export function gradeLease(o) {
   return { kind: "lease", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : VERDICT[g], metrics, findings: F, asks: A };
 }
 
-export function gradeBuy(o) {
+export function gradeBuy(o, comps) {
   o = deriveOffer(o).offer;
   const F = [], A = []; let score = 100, incomplete = false;
   const add = (n, inc) => { score += n; if (inc) incomplete = true; };
@@ -161,6 +198,7 @@ export function gradeBuy(o) {
 
   discountFindings(msrp, selling, F, A, add);
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
+  discountMarket(comps, metrics, F);
   if (rebates) F.push(["info", `${money(rebates)} in rebates or incentives applied.`]);
 
   if (otd == null) { F.push(["warn", "No out-the-door price. Without it, fees and add-ons can show up at signing."]); A.push("An out-the-door price in writing: car, fees, taxes, everything."); add(-12, true); }
@@ -204,14 +242,27 @@ export function gradeBuy(o) {
   return { kind: "buy", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : VERDICT[g], metrics, findings: F, asks: A };
 }
 
-export const gradeOffer = (o) => (o && o.type === "buy" ? gradeBuy(o) : gradeLease(o || {}));
+// comps: recent offers on the same model, from api/_comps.js (optional).
+export const gradeOffer = (o, comps) => {
+  const g = o && o.type === "buy" ? gradeBuy(o, comps) : gradeLease(o || {}, comps);
+  if (g.kind === "lease" && comps && comps.list && comps.list.length) g.comps = comps.list;
+  return g;
+};
+// The comparison offers as a small list, used on /grade, /r and /admin.
+const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export function compsHtml(g) {
+  if (!g || !g.comps || !g.comps.length) return "";
+  const mon = (d) => new Date(d + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  return `<div class="comps"><div class="mono">Recent offers on this model</div><ul>${g.comps.map((c) => `<li><div><b>${escHtml(c.car)}</b><span>${escHtml(c.label)} · ${mon(c.date)}</span></div><div><b>${money(c.monthly)}/mo</b><span>${escHtml(c.term)} mo · ${money(c.das)} due · ${c.approx ? "about " : ""}${money(c.msrp)} MSRP${c.miles ? ` · ${c.miles / 1000}k mi` : ""}</span></div><div class="cp"><b>${round(c.pct, 2)}%</b><span>of MSRP/mo</span></div></li>`).join("")}</ul>
+    <p>Percentages are the full cost before sales tax. Advertised leases leave out dealer fees and assume top credit, so a real quote usually runs a little higher.</p></div>`;
+}
 
 // The number offers are ranked by: effective monthly for leases, out-the-door price for purchases.
 export const rankValue = (g) => g ? (g.kind === "buy" ? g.metrics.otd ?? null : g.metrics.effective ?? null) : null;
 
 // Offer fields the grader understands (used to sanitize input on the server).
 export const FIELDS = ["type", "msrp", "selling", "term", "miles", "monthly", "das", "first_in_das", "mf", "apr", "base_mf", "residual_pct", "residual_amt",
-  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "preapproved_apr"];
+  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "payments", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "preapproved_apr"];
 export function cleanOffer(b) {
   const o = {};
   for (const k of FIELDS) {

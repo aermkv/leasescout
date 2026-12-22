@@ -1,5 +1,5 @@
 // The user's request page: /r/<id>.<token> (or /r/demo for an example).
-import { gradeOffer, rankValue, money, pct } from "./grade.js";
+import { gradeOffer, compsHtml, rankValue, money, pct } from "./grade.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -110,6 +110,7 @@ function why(o) {
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   return `<details class="why"><summary>${gradeBadge(g)}<span><b>${esc(o.dealer)}</b> · ${esc(o.car || "")}</span><span class="mono faint">Why this grade</span></summary>
     <ul class="findings">${g.findings.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
+    ${compsHtml(g)}
     ${g.asks.length ? `<div class="asks"><div class="mono">What we're pushing for</div><ul>${g.asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
     ${o.note ? `<p class="onote">${esc(o.note)}</p>` : ""}</details>`;
 }

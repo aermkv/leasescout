@@ -1,11 +1,12 @@
 // /grade — the standalone deal grader. Grades instantly in the browser; "Get a human review" saves it for the operator.
-import { gradeOffer, money } from "./grade.js";
+import { gradeOffer, compsHtml, money } from "./grade.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "specscout-grade-v1";
 const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000" };
 let S = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...blank }; } })();
+let comps = null, compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
 let reading = false, err = "", ai = null, paste = false; // ai: { from, notes, keys }
 
 // [key, label, hint, wide]
@@ -13,6 +14,7 @@ const LEASE = [
   ["car", "Car", "Year, make, model, trim", true, "text"], ["dealer", "Dealer", "Optional", false, "text"],
   ["msrp", "MSRP", "From the window sticker"], ["selling", "Selling price", "Cap cost before money down"],
   ["monthly", "Monthly payment"], ["das", "Due at signing", "Total, $0 if none"], ["term", "Term (months)"], ["miles", "Miles per year"],
+  ["payments", "Payments after signing", "Only if stated, e.g. 35 of 36"],
   ["mf", "Money factor or APR", "e.g. 0.00210 or 5.0"], ["residual_pct", "Residual %", "e.g. 58"], ["acq_fee", "Acquisition fee", "Bank fee, often $595–$1,095"],
   ["doc_fee", "Doc fee"], ["addons", "Dealer add-ons $", "Coatings, etching, protection plans"], ["addon_names", "Which add-ons?", "Optional", false, "text"],
   ["rebates", "Rebates / incentives"], ["base_mf", "Lender's base money factor", "Optional, if you know it (Leasehackr, Edmunds)"]
@@ -31,7 +33,7 @@ const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button t
 function offer() { const o = { ...S }; delete o.car; delete o.dealer; delete o.name; delete o.email; delete o.details; delete o.zip; return o; }
 
 function resultHtml() {
-  const g = gradeOffer(offer());
+  const g = gradeOffer(offer(), comps);
   if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Fill in the numbers and the grade appears here as you type.</p></div>`;
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   const m = g.metrics, lease = g.kind === "lease";
@@ -40,12 +42,13 @@ function resultHtml() {
   return `<div class="result" aria-live="polite"><div class="top"><span class="gbadge big g${g.grade}">${g.grade}</span><div><b>${esc(g.verdict)}</b><span>${g.score}/100${g.incomplete ? " · capped until the missing numbers are in" : ""}</span></div></div>
     <dl class="metrics">${tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
     <ul class="findings">${g.findings.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
+    ${compsHtml(g)}
     ${g.asks.length ? `<div class="asks"><div class="mono">Push back on</div><ul>${g.asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
     <p class="faint" style="font-size:12px">Rules of thumb and arithmetic on the numbers you entered, not financial advice. Rates and incentives vary by region and credit.</p></div>`;
 }
 
 function floatHtml() {
-  const g = gradeOffer(offer());
+  const g = gradeOffer(offer(), comps);
   return g.grade ? `<a class="gfloat" href="#result"><span class="gbadge g${g.grade}">${g.grade}</span><span>${esc(g.verdict)}</span><span class="mono">See why ↓</span></a>` : "";
 }
 function uploadHtml() {
@@ -56,7 +59,7 @@ function uploadHtml() {
     ${paste ? `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
       <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <span aria-hidden="true">→</span></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
       : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
-    <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. Cover anything personal you'd rather not send.</p>
+    <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
     ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>` : ""}
   </section>`;
@@ -78,6 +81,20 @@ function render() {
     <aside class="note-us" style="margin-top:28px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <span aria-hidden="true">→</span></a></aside>
   </div><div id="result">${resultHtml()}</div></div><div id="float">${floatHtml()}</div>`;
 }
+// Look up recent offers on the same car once there's a car name, and again when the car, price or term changes.
+function loadComps(wait = 500) {
+  const q = new URLSearchParams(); for (const k of ["car", "type", "msrp", "term", "monthly", "selling"]) if (S[k]) q.set(k, S[k]);
+  const key = q.toString(); if (key === compsKey) return;
+  clearTimeout(compsTimer);
+  compsTimer = setTimeout(async () => {
+    compsKey = key;
+    let c = null;
+    if (String(S.car || "").trim().length > 4) try { c = (await (await fetch("/api/comps?" + key)).json()).comps || null; } catch { /* grade without them */ }
+    if (compsKey !== key) return;
+    comps = c; paint();
+  }, wait);
+}
+const paint = () => { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 async function shrink(f) {
@@ -108,6 +125,7 @@ async function read(payload, from) {
     if (o.apr != null && o.mf == null && S.type === "lease") { S.mf = String(o.apr); keys.push("mf"); }
     if (j.car) { S.car = j.car; keys.push("car"); }
     if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
+    comps = j.comps || null;
     ai = { from, notes: j.notes || [], keys }; paste = false; save();
   } catch (x) { err = x.message; }
   reading = false; render();
@@ -127,7 +145,8 @@ document.addEventListener("input", (e) => {
   if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
   save();
   e.target.closest(".field")?.classList.remove("ai");
-  if (!["car", "dealer"].includes(k)) { $("#result").innerHTML = resultHtml(); $("#float").innerHTML = floatHtml(); }
+  if (!["car", "dealer"].includes(k)) paint();
+  loadComps();
 });
 document.addEventListener("change", (e) => { if (e.target.id === "file") readFile(e.target.files[0]); });
 document.addEventListener("dragover", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); e.target.closest("#drop").classList.add("over"); } });
@@ -135,10 +154,11 @@ document.addEventListener("dragleave", (e) => { e.target.closest?.("#drop")?.cla
 document.addEventListener("drop", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); if (!reading) readFile(e.dataTransfer.files[0]); } });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); render(); return; }
+  if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); render(); loadComps(0); return; }
   if (b.id === "drop" && !reading) $("#file").click();
   if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
   if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }
-  if (b.id === "clear") { S = { ...blank }; ai = null; err = ""; save(); render(); }
+  if (b.id === "clear") { S = { ...blank }; comps = null; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
 });
 render();
+loadComps(0);

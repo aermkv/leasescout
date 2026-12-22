@@ -56,7 +56,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
 const when = (d) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const STATUS = { requests: ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"], spec_requests: ["new", "searching", "sent", "closed"], grade_requests: ["new", "reviewed", "closed"] };
 const OSTAGES = ["contacted", "replied", "quoted", "negotiating", "final", "passed"];
-const LEASE_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["monthly", "Monthly"], ["das", "Due at signing"], ["term", "Term mo"], ["miles", "Miles/yr"], ["mf", "MF or APR"], ["residual_pct", "Residual %"], ["acq_fee", "Acq fee"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["rebates", "Rebates"], ["base_mf", "Base MF"], ["tax_rate", "Tax % (if in monthly)"]];
+const LEASE_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["monthly", "Monthly"], ["das", "Due at signing"], ["term", "Term mo"], ["miles", "Miles/yr"], ["payments", "Pmts after signing"], ["mf", "MF or APR"], ["residual_pct", "Residual %"], ["acq_fee", "Acq fee"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["rebates", "Rebates"], ["base_mf", "Base MF"], ["tax_rate", "Tax % (if in monthly)"]];
 const BUY_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["rebates", "Rebates"], ["otd", "Out the door"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["tax_rate", "Tax %"], ["apr", "APR %"], ["term", "Term mo"], ["down", "Down"], ["trade_value", "Trade value"], ["preapproved_apr", "Pre-approved %"], ["monthly", "Quoted monthly"]];
 let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "", ops = null;
 const open = new Set();
@@ -93,14 +93,14 @@ function offerForm(q, o) {
       <label>Tax in monthly?<select data-o="tax_in_monthly"><option value="no">no</option><option value="yes" ${v.tax_in_monthly ? "selected" : ""}>yes</option></select></label>` : ""}
     </div>
     <div class="ogrid" style="grid-template-columns:1fr"><label>Note shown to the user<input type="text" data-x="note" value="${esc(o ? o.note : "")}" placeholder="e.g. Added a $895 coating; we've asked them to remove it."></label></div>
-    <div class="row"><span class="live">${liveGrade(type, v)}</span></div>
+    <div class="row"><span class="live">${liveGrade(type, v, o && o.grade && o.grade.comps ? { list: o.grade.comps } : null)}</span></div>
     <div class="row"><button class="btn small" data-act="osave">${o ? "Save offer" : "Add dealer"}</button>
       <label class="check" style="font-size:13px;grid-template-columns:18px 1fr"><input type="checkbox" data-x="visible" ${!o || o.visible ? "checked" : ""}><span>Show on user's page</span></label>
       ${o ? `<button class="link" data-act="odel" style="color:var(--err)">Delete</button>` : ""}<span class="mono faint saved"></span></div></div>`;
 }
-function liveGrade(type, v) {
-  const g = gradeOffer({ ...v, type });
-  return g.grade ? `${badge(g)} <span><b>${esc(g.verdict)}</b> · ${g.score}/100${g.metrics.effective ? " · " + money(g.metrics.effective) + "/mo effective" : ""}${g.metrics.otd ? " · " + money(g.metrics.otd) + " OTD" : ""}</span>` : `<span class="faint">Grade appears once there's a ${type === "buy" ? "price" : "monthly payment"}.</span>`;
+function liveGrade(type, v, comps) {
+  const g = gradeOffer({ ...v, type }, comps);
+  return g.grade ? `${badge(g)} <span><b>${esc(g.verdict)}</b> · ${g.score}/100${g.metrics.effective ? " · " + money(g.metrics.effective) + "/mo effective" : ""}${g.metrics.otd ? " · " + money(g.metrics.otd) + " OTD" : ""}${g.metrics.vsMarket != null ? ` · ${Math.abs(g.metrics.vsMarket)}% ${g.metrics.vsMarket > 0 ? "above" : "below"} recent offers on this model` : ""}</span>` : `<span class="faint">Grade appears once there's a ${type === "buy" ? "price" : "monthly payment"}.</span>`;
 }
 function readOffer(f) {
   const o = { type: f.dataset.type }; f.querySelectorAll("[data-o]").forEach((i) => { if (i.value !== "") o[i.dataset.o] = i.value; });
@@ -170,7 +170,13 @@ function render() {
     ${list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
 }
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
-document.addEventListener("input", (e) => { const f = e.target.closest("[data-oform]"); if (f && e.target.dataset.o) f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f)); });
+document.addEventListener("input", (e) => { const f = e.target.closest("[data-oform]"); if (f && e.target.dataset.o) f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f), formComps(f)); });
+// Comparison offers for a form: from the last AI read, or saved with the offer. The server looks them up again on save.
+function formComps(f) {
+  if (f._comps !== undefined) return f._comps;
+  const q = data.quotes.find((r) => r.id === f.dataset.rid), o = q && (q.offers || []).find((x) => x.id === f.dataset.oid);
+  return o && o.grade && o.grade.comps ? { list: o.grade.comps } : null;
+}
 async function aiRead(f, payload) {
   const out = f.querySelector(".rd"); out.textContent = "Reading…";
   try {
@@ -187,7 +193,8 @@ async function aiRead(f, payload) {
     if (j.notes && j.notes.length && !x("note").value) x("note").value = j.notes[0];
     if (o.type && o.type !== f.dataset.type) out.textContent = `Read ${n} numbers. Heads up: this looks like a ${o.type} offer.`;
     else out.textContent = `Read ${n} numbers. Check them, then save.`;
-    f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f));
+    f._comps = j.comps || null;
+    f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f), f._comps);
   } catch (err) { out.textContent = "Couldn't read: " + err.message; }
 }
 document.addEventListener("change", async (e) => {

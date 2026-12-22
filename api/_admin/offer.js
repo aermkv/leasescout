@@ -1,6 +1,7 @@
 // POST /api/admin/offer — operator adds or updates a dealer conversation/offer on a request; the grade is computed here.
 // Body: { id?, request_id, dealer, dealer_city?, car?, stage, offer?, note?, visible?, delete? }
 import { handle, send, readJson, db, isAdmin } from "../_lib.js";
+import { findComps } from "../_comps.js";
 import { gradeOffer, cleanOffer } from "../../assets/js/grade.js";
 
 const STAGES = ["contacted", "replied", "quoted", "negotiating", "final", "passed"];
@@ -16,10 +17,11 @@ export default handle(async (req, res) => {
   if (!str(b.dealer, 120)) return send(res, 400, { error: "Add the dealer's name." });
   const offer = b.offer ? cleanOffer(b.offer) : null;
   const hasNumbers = offer && Object.keys(offer).some((k) => k !== "type" && k !== "first_in_das" && k !== "tax_in_monthly");
+  const comps = hasNumbers ? await findComps(str(b.car, 120), offer, { skip: b.id }).catch(() => null) : null;
   const row = {
     dealer: str(b.dealer, 120), dealer_city: str(b.dealer_city, 80), car: str(b.car, 120),
     stage: STAGES.includes(b.stage) ? b.stage : "contacted", note: str(b.note, 1000), visible: b.visible !== false,
-    offer: hasNumbers ? offer : null, grade: hasNumbers ? gradeOffer(offer) : null, updated_at: new Date().toISOString()
+    offer: hasNumbers ? offer : null, grade: hasNumbers ? gradeOffer(offer, comps) : null, updated_at: new Date().toISOString()
   };
   const [saved] = b.id
     ? await db(`offers?id=eq.${b.id}`, { method: "PATCH", body: row, prefer: "return=representation" })

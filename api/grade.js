@@ -3,6 +3,7 @@
 // Needs ANTHROPIC_API_KEY in Vercel. Files are not stored; the extracted numbers are logged in grade_requests.
 import crypto from "node:crypto";
 import { handle, send, readJson, db, isAdmin } from "./_lib.js";
+import { findComps } from "./_comps.js";
 import { gradeOffer, cleanOffer, deriveOffer } from "../assets/js/grade.js";
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6";
@@ -27,6 +28,7 @@ const SCHEMA = {
     das: { ...N, description: "Lease: total due at signing" },
     first_in_das: { type: ["boolean", "null"], description: "Lease: true if due at signing includes the first monthly payment (usual)" },
     term: { ...N, description: "Term in months" },
+    payments: { ...N, description: "Lease: number of monthly payments left after signing, ONLY if the offer states it and it's fewer than the term (e.g. '35 payments' on a 36-month lease)" },
     miles: { ...N, description: "Lease: miles per year" },
     mf: { ...N, description: "Lease: money factor as a decimal like 0.00210, only if shown as a money factor" },
     apr: { ...N, description: "Interest rate in percent (purchase APR, or a lease rate shown as a percentage)" },
@@ -111,8 +113,9 @@ export default handle(async (req, res) => {
   const cleaned = cleanOffer(raw);
   if (x.first_in_das === false) cleaned.first_in_das = false;
   const { offer, notes: derived } = deriveOffer(cleaned);
-  const grade = gradeOffer(offer);
-  const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5)].map((n) => String(n).slice(0, 300)), grade };
+  const comps = await findComps(x.car || "", offer).catch(() => null);
+  const grade = gradeOffer(offer, comps);
+  const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5)].map((n) => String(n).slice(0, 300)), grade, comps };
   if (!admin) {
     await db("grade_requests", { method: "POST", body: { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
       source: "ai-read", ip_hash: ip, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" } }).catch(() => {});
