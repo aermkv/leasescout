@@ -15,7 +15,8 @@ const letter = (s) => LETTERS.find(([min]) => s >= min)[1];
 const VERDICT = { A: "Strong deal", B: "Good deal", C: "Average — room to push", D: "Below average", F: "Walk away or push hard" };
 
 function discountFindings(msrp, selling, F, A, add) {
-  if (msrp == null || selling == null) { F.push(["warn", "No selling price listed, so we can't tell how much is off MSRP."]); A.push("The selling price (capitalized cost) before any down payment or rebates."); return add(-12, true); }
+  if (msrp == null && selling != null) { F.push(["warn", `Selling price is ${money(selling)}, but there's no MSRP to compare it with.`]); A.push("The MSRP from the window sticker, so you can see the real discount."); return add(-12, true); }
+  if (selling == null) { F.push(["warn", "No selling price listed, so we can't tell how much is off MSRP."]); A.push("The selling price (on a lease, the capitalized cost) before any down payment or rebates."); return add(-12, true); }
   const d = (msrp - selling) / msrp;
   if (d < 0) { F.push(["bad", `Selling price is ${money(selling - msrp)} over MSRP (a market adjustment).`]); A.push("Drop the market adjustment; other dealers are quoting at or under MSRP."); return add(-25); }
   if (d >= 0.08) { F.push(["good", `${pct(d)} off MSRP (${money(msrp - selling)}). That's a strong discount.`]); return add(0); }
@@ -100,10 +101,11 @@ export function gradeLease(o) {
     else F.push(["bad", `${metrics.onePct}% of MSRP per month, ${p <= 1.6 ? "" : "very "}expensive for this car${note}.`]);
   } else { F.push(["warn", "No MSRP listed, so we can't compare the payment to the car's price."]); A.push("The MSRP on the window sticker."); add(-5, true); }
 
-  discountFindings(msrp, selling, F, A, add);
+  // Only a missing piece of the total cost (MSRP, due at signing) caps a lease at C; other gaps just cost points.
+  discountFindings(msrp, selling, F, A, (n) => add(n));
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
 
-  if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8, true); }
+  if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8); }
   else {
     metrics.mf = round(mf, 5); metrics.apr = round(mf * 2400, 2);
     const base = num(o.base_mf);
@@ -114,7 +116,7 @@ export function gradeLease(o) {
     } else if (mf * 2400 > 8) { F.push(["warn", `Money factor ${mf.toFixed(5)} (about ${metrics.apr}% APR) is high. It may be marked up, or it may be the lender's rate for your credit.`]); A.push("Confirm the money factor is the lender's base rate for top-tier credit, with no markup."); add(-8); }
     else F.push(["info", `Money factor ${mf.toFixed(5)} ≈ ${metrics.apr}% APR.`]);
   }
-  if (residual == null) { F.push(["warn", "No residual listed."]); A.push("The residual value (% of MSRP) for this term and mileage."); add(-4, true); }
+  if (residual == null) { F.push(["warn", "No residual listed."]); A.push("The residual value (% of MSRP) for this term and mileage."); add(-4); }
   else if (msrp) metrics.residualPct = round(residual / msrp * 100, 1);
 
   feeFindings(o, F, A, add, "lease");
