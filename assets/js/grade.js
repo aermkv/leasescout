@@ -48,6 +48,10 @@ export function deriveOffer(o0) {
     o.selling = round(msrp - (disc > 0 ? disc : msrp * dp / 100));
     notes.push(`Selling price ${money(o.selling)} worked out from MSRP minus the ${disc > 0 ? money(disc) : dp + "%"} discount.`);
   }
+  if (o.type !== "buy" && num(o.das) == null && num(o.down) > 0) {
+    o.das = num(o.down); delete o.down;
+    notes.push(`The offer lists ${money(o.das)} cash down but no total due at signing, so we counted the cash down. Ask if anything else is due.`);
+  }
   const cap = num(o.adj_cap), term = num(o.term), monthly = num(o.monthly);
   const res = num(o.residual_amt) ?? (msrp != null && num(o.residual_pct) != null ? msrp * num(o.residual_pct) / 100 : null);
   const taxed = o.tax_in_monthly === true || o.tax_in_monthly === "yes", rate = num(o.tax_rate);

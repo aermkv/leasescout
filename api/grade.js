@@ -38,7 +38,7 @@ const SCHEMA = {
     addon_names: { type: ["string", "null"] },
     rebates: { ...N, description: "Total rebates / incentives / lease cash applied" },
     otd: { ...N, description: "Purchase: total out-the-door price" },
-    down: { ...N, description: "Purchase: cash down" },
+    down: { ...N, description: "Cash down, for a purchase, or for a lease that shows cash down instead of a total due at signing" },
     trade_value: { ...N, description: "Trade-in allowance" },
     notes: { type: "array", items: { type: "string" }, description: "Up to 5 short, plain notes a buyer should know: fine print, conditional rebates, other payment options shown, numbers you were unsure of." }
   },
