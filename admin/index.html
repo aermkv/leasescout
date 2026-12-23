@@ -116,7 +116,7 @@ function quoteCard(q) {
       ${offers.map((o) => `<details class="oed" data-key="o-${o.id}" ${open.has("o-" + o.id) ? "open" : ""}><summary>${badge(o.grade)}<span><b>${esc(o.dealer)}</b> · ${esc(o.car || "")}${o.visible ? "" : " · hidden"}</span><span class="pill ${o.stage}">${o.stage}</span></summary>${offerForm(q, o)}</details>`).join("")}
       <details class="oed" data-key="new-${q.id}" ${open.has("new-" + q.id) ? "open" : ""}><summary><span class="gbadge none">+</span><span>Add a dealer or offer</span><span></span></summary>${offerForm(q, null)}</details></div>
     <div class="box"><div class="mono">The user's page</div>
-      <div class="row"><a class="link" href="${esc(q.view || "#")}" target="_blank" rel="noopener">Open their page ↗</a></div>
+      <div class="row"><a class="link" href="${esc(q.view || "#")}" target="_blank" rel="noopener">Open their page <i class="arr out" aria-hidden="true"></i></a></div>
       <textarea data-f="user_note" placeholder="Note shown at the top of their page (where things stand, what's next)">${esc(q.user_note || "")}</textarea>
       <div class="row"><button class="btn ghost small" data-act="save">Save note + status</button><span class="mono faint saved"></span></div>
       <textarea data-f="mail" placeholder="Email them: e.g. 'Three quotes are in and the best is $812/mo all-in.' Their page link is added automatically." style="min-height:70px"></textarea>
@@ -140,7 +140,7 @@ function gradeCard(g) {
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   return card("grade_requests", { ...g, name: g.name || (g.source === "ai-read" ? "Grader upload" : "(no name)") }, `${g.car || "offer"}${g.dealer ? " · " + g.dealer : ""} · ${gr.grade || "—"}`, `
     <div class="row">${badge(gr)}<b>${esc(gr.verdict || "Not graded")}</b><span class="faint">${gr.score != null ? gr.score + "/100" : ""}</span>
-    ${g.file_path ? `<button class="btn ghost small" data-act="file" data-path="${esc(g.file_path)}">Open ${esc(g.file_name || "offer sheet")} ↗</button>` : ""}</div>
+    ${g.file_path ? `<button class="btn ghost small" data-act="file" data-path="${esc(g.file_path)}">Open ${esc(g.file_name || "offer sheet")} <i class="arr out" aria-hidden="true"></i></button>` : ""}</div>
     ${kv([["Email", g.email], ["Came from", String(g.notes || "").startsWith("From: ") ? g.notes.slice(6) : ""], ["Type", o.type], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
     ${(gr.findings || []).length ? `<ul class="findings" style="padding:0">${gr.findings.map(([lv, t]) => `<li class="${lv}"><i>${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}
     ${g.file_name ? `<p class="faint" style="font-size:13px">Read from ${esc(g.file_name)} (file not kept)</p>` : ""}`);
@@ -163,10 +163,10 @@ function render() {
   const list = lists[tab];
   const fresh = (l) => l.filter((x) => x.status === "new").length;
   const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)}</p>`
-    : `<p class="note" style="margin:0 0 18px">Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io →</button> so new requests email you and users get a confirmation.</p>`;
+    : `<p class="note" style="margin:0 0 18px">Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</p>`;
   const t = (id, label, l) => `<button class="chip" data-tab="${id}" aria-pressed="${tab === id}">${label} · ${l.length}${fresh(l) ? ` (${fresh(l)} new)` : ""}</button>`;
   app.innerHTML = opsBar + `<div class="tabs">${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}
-    <button class="chip" data-act="reload">Refresh</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page ↗</a></div>
+    <button class="chip" data-act="reload">Refresh</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page <i class="arr out" aria-hidden="true"></i></a></div>
     ${list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
 }
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);

@@ -77,7 +77,7 @@ function vForm() {
     <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
     <label class="check group"><input type="checkbox" data-k="wantsQuote" ${F.wantsQuote ? "checked" : ""}><span>Get each matching dealer's out-the-door price in writing: price, every fee and tax, itemized.</span></label>
     <p class="err" role="alert">${esc(err)}</p>
-    <button type="submit" class="btn" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Find my car"} <span aria-hidden="true">→</span></button>
+    <button type="submit" class="btn" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Find my car"} <i class="arr" aria-hidden="true"></i></button>
     <p class="faint small-note" style="margin-top:12px">Free during the beta. We only email you about this search. <a class="link" href="/privacy.html">Privacy</a> · <a class="link" href="/terms.html">Terms</a></p>
   </div>`;
 }

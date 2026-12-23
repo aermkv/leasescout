@@ -22,12 +22,21 @@
 <link rel="stylesheet" href="/assets/css/site.css">
 <style>
 .hero{position:relative;min-height:min(86vh,760px);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
-.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 45%}
+.hero>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%;transition:opacity .7s ease}
+.hero>video.dip{opacity:0}
+.hero>video.tall{transform:translateY(-34%);-webkit-mask:linear-gradient(#000 70%,transparent 98%);mask:linear-gradient(#000 70%,transparent 98%)}
 .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,13,14,.35) 0%,rgba(12,13,14,0) 30%,rgba(12,13,14,.6) 62%,rgba(12,13,14,.97) 100%)}
 @media (max-width:999px){.hero::after{background:linear-gradient(180deg,rgba(12,13,14,.55) 0%,rgba(12,13,14,.62) 45%,rgba(12,13,14,.97) 100%)}}
-.hero-in{position:relative;z-index:1;padding:0 var(--pad) 40px;display:grid;gap:28px}
-.hero h1{font-size:clamp(64px,13vw,150px)}
+.hero-in{position:relative;z-index:1;padding:0 var(--pad) 52px;display:grid;gap:28px}
+.hero h1{font-size:clamp(54px,10.5vw,122px)}
 .hero p{font-size:17px;color:#E2E2DE;max-width:44ch}
+.hero-foot{position:absolute;z-index:2;right:var(--pad);bottom:10px;display:flex;align-items:center;gap:10px}
+.hero-foot .credit{font-size:8px;color:var(--faint);text-decoration:none}
+.hero-foot a:hover{color:var(--paper)}
+.hero-foot button{width:24px;height:24px;padding:0;border:0;background:none;color:var(--faint);cursor:pointer;display:grid;place-items:center}
+.hero-foot button:hover{color:var(--paper)}
+.hero-foot svg{width:9px;height:10px;fill:currentColor}
+.hero-foot .p2,.hero-foot .off .p1{display:none}.hero-foot .off .p2{display:block}
 .hero .side{display:grid;gap:18px;max-width:420px}
 @media (min-width:1000px){.hero-in{grid-template-columns:1fr 400px;align-items:end;gap:48px;padding-bottom:56px}}
 section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
@@ -38,6 +47,7 @@ section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
 .stat:nth-child(3){border-left:0;padding-left:0;border-top:1px solid var(--line)}
 .stat:nth-child(4){border-top:1px solid var(--line)}
 .stat b{font-family:var(--display);font-stretch:70%;font-weight:900;font-size:clamp(42px,9vw,88px);line-height:.9}
+.stat b .arr{width:.62em;height:.54em;margin:0 .02em;vertical-align:.06em}
 @media (min-width:900px){.stats{grid-template-columns:1fr 1fr 1.5fr 1fr}.stat:nth-child(3),.stat:nth-child(4){border-top:0}.stat:nth-child(3){border-left:1px solid var(--line);padding-left:16px}}
 .steps{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}
 .steps li{background:var(--ink);padding:24px;display:grid;gap:10px;align-content:start}
@@ -60,11 +70,18 @@ section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
 .cars b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:22px;text-transform:uppercase;line-height:1}
 @media (min-width:900px){.cars{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .tools{display:grid;gap:12px}
-.tools a{display:grid;gap:10px;align-content:start;padding:24px;border:1px solid var(--line2);border-radius:var(--r);text-decoration:none;background:var(--raise)}
+.tools a{display:flex;flex-direction:column;gap:10px;padding:24px;border:1px solid var(--line2);border-radius:var(--r);text-decoration:none;background:var(--raise)}
 .tools a:hover{border-color:var(--paper)}
 .tools b{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:28px;line-height:1;text-transform:uppercase}
-.tools .go{margin-top:6px;color:var(--signal)}
-@media (min-width:900px){.tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tools .dim{font-size:14px}
+.tools .go{margin-top:auto;padding-top:8px;color:var(--signal);display:flex;align-items:center}
+.tools .lead{border-color:var(--signal);background:linear-gradient(160deg,rgba(255,138,61,.16),rgba(255,138,61,.03) 70%),var(--raise)}
+.tools .lead .mono{color:var(--signal)}
+.tools .lead b{font-size:clamp(40px,5vw,56px);line-height:.95}
+.tools .lead .dim{font-size:16px;color:#D6D6D2;max-width:40ch}
+.tools .lead .btn{margin-top:auto;background:var(--signal);border-color:var(--signal)}
+.tools .lead:hover .btn{background:#FF9C5C}
+@media (min-width:900px){.tools{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr)}.tools .lead{padding:32px;min-height:300px}}
 footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:var(--faint)}
 </style>
 </head>
@@ -76,13 +93,13 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
     <a class="navlink" href="#results">Results</a>
     <a class="navlink" href="/find/">Car finder</a>
     <a class="navlink" href="/grade">Grade an offer</a>
-    <a class="btn" href="/start/">Start <span aria-hidden="true">→</span></a>
+    <a class="btn" href="/start/">Start <i class="arr" aria-hidden="true"></i></a>
   </nav>
 </header>
 
 <main>
 <section class="hero">
-  <img src="/assets/img/glc.jpg" alt="Dark blue Mercedes-Benz GLC driving on a city road" fetchpriority="high">
+  <video id="herovid" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
   <div class="hero-in">
     <div style="display:grid;gap:18px">
       <div class="mono" style="color:#D6D6D2">Lease or buy new · Nationwide · Free beta</div>
@@ -90,19 +107,19 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
     </div>
     <div class="side">
       <p>Tell us the cars you're weighing. We get itemized lease or purchase quotes in writing from dealers near you, or anywhere in the country, push back on marked-up rates and fees, and hand you one comparison. You only talk to the dealer that wins.</p>
-      <a class="btn" href="/start/">Start a search <span aria-hidden="true">→</span></a>
-      <a class="btn ghost" href="/grade">Grade an offer you have <span aria-hidden="true">→</span></a>
-      <span class="credit">Photo: Dinkun Chen, CC BY-SA 4.0, edited</span>
+      <a class="btn" href="/start/">Start a search <i class="arr" aria-hidden="true"></i></a>
+      <a class="btn ghost" href="/grade">Grade an offer you have <i class="arr" aria-hidden="true"></i></a>
     </div>
   </div>
+  <div class="hero-foot"><a class="credit" id="herocredit" href="https://www.pexels.com/video/footage-of-sportive-car-6872081/" target="_blank" rel="noopener">Video: Tima Miroshnichenko / Pexels</a><button type="button" id="heropause" aria-label="Pause background video"><svg class="p1" viewBox="0 0 9 10" aria-hidden="true"><path d="M0 0h3v10H0zM6 0h3v10H6z"/></svg><svg class="p2" viewBox="0 0 9 10" aria-hidden="true"><path d="M0 0l9 5-9 5z"/></svg></button></div>
 </section>
 
 <section class="band" id="tools">
   <div class="head"><h2 class="h2">Where are you with it?</h2></div>
   <div class="tools">
-    <a href="/grade"><span class="mono faint">I have an offer</span><b>Grade it</b><span class="dim" style="font-size:14px">Upload a photo or PDF of the dealer's numbers. You get a grade in seconds, the real monthly cost, and what to push back on.</span><span class="mono go">Grade an offer →</span></a>
-    <a href="/start"><span class="mono faint">I know which cars</span><b>Get quotes</b><span class="dim" style="font-size:14px">New cars, lease or buy. We collect itemized quotes from dealers, grade each one and negotiate.</span><span class="mono go">Start a search →</span></a>
-    <a href="/find"><span class="mono faint">I need one exact spec</span><b>Find the car</b><span class="dim" style="font-size:14px">New, used or certified, down to the options. We check listings nationwide and ask for the out-the-door price.</span><span class="mono go">Open the car finder →</span></a>
+    <a class="lead" href="/start"><span class="mono">Deals on new cars</span><b>Get quotes</b><span class="dim">Lease or buy. We collect itemized quotes from dealers, grade each one and negotiate.</span><span class="btn">Start a search <i class="arr" aria-hidden="true"></i></span></a>
+    <a href="/grade"><span class="mono faint">I have an offer</span><b>Grade it</b><span class="dim">Upload a photo or PDF of the dealer's numbers. You get a grade in seconds, the real monthly cost, and what to push back on.</span><span class="mono go">Grade an offer <i class="arr" aria-hidden="true"></i></span></a>
+    <a href="/find"><span class="mono faint">Precision Search</span><b>Find your exact spec</b><span class="dim">New, used or certified, down to the options. We check listings nationwide and ask for the out-the-door price.</span><span class="mono go">Open the car finder <i class="arr" aria-hidden="true"></i></span></a>
   </div>
 </section>
 
@@ -111,7 +128,7 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
   <div class="stats">
     <div class="stat"><span class="mono dim">Dealers emailed</span><b>19</b></div>
     <div class="stat"><span class="mono dim">Written quotes</span><b>10</b></div>
-    <div class="stat"><span class="mono dim">Lexus UX 300h, one dealer</span><b>$799 → $589</b><span class="dim" style="font-size:13px">a month, tax in, nothing due at signing. Same trim, a similar car.</span></div>
+    <div class="stat"><span class="mono dim">Lexus UX 300h, one dealer</span><b>$799 <i class="arr" role="img" aria-label="to"></i> $589</b><span class="dim" style="font-size:13px">a month, tax in, nothing due at signing. Same trim, a similar car.</span></div>
     <div class="stat"><span class="mono dim">Lower over 36 months</span><b style="color:var(--signal)">$7,560</b></div>
   </div>
   <p class="dim" style="font-size:14px;max-width:72ch;margin-top:24px">Five days of written counter-offers. It started when the dealer's high money factor was pointed out, and finished with competing quotes from other dealers. He ended up not leasing a car, so these are written offers, not a signed deal.</p>
@@ -141,7 +158,7 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
 </section>
 
 <section class="band">
-  <div class="head"><h2 class="h2">Weigh up to five at once</h2><a class="btn" href="/start/">Start a search <span aria-hidden="true">→</span></a></div>
+  <div class="head"><h2 class="h2">Weigh up to five at once</h2><a class="btn" href="/start/">Start a search <i class="arr" aria-hidden="true"></i></a></div>
   <div class="cars">
     <figure><img src="/assets/img/ux.jpg" alt="Copper Lexus UX parked outdoors" loading="lazy"><figcaption><span class="mono dim">Lexus</span><br><b>UX 300h</b></figcaption></figure>
     <figure><img src="/assets/img/glc2.jpg" alt="Black Mercedes-Benz GLC parked by a glass-block wall" loading="lazy"><figcaption><span class="mono dim">Mercedes-Benz</span><br><b>GLC</b></figcaption></figure>
@@ -157,5 +174,16 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
   <p style="max-width:70ch">Spec Scout is a free beta service run by Anton Ermakov in Miami Beach, FL. Not a dealer, broker or lender. Quotes come from dealers and are subject to credit approval and stock. <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
   <p class="credit" style="max-width:80ch">Photos: Wikimedia Commons, CC BY-SA 4.0, edited. Lexus UX: Alexander Migl · Mercedes GLC: Dinkun Chen, Damian B Oh · Honda CR-V: Dinkun Chen · BMW X3: Alexander-93 · Audi Q5: Alexander Migl.</p>
 </footer>
+<script>
+/* Hero video: tall clip on phones, wide one elsewhere. Still picture for people who ask for less motion or data. */
+(()=>{const v=document.getElementById("herovid"),b=document.getElementById("heropause"),tall=innerWidth<innerHeight&&innerWidth<700;
+const id=tall?"6873503":"6872081",base="https://videos.pexels.com/video-files/"+id+"/"+id;
+v.poster="https://images.pexels.com/videos/"+id+"/pexels-photo-"+id+".jpeg?auto=compress&cs=tinysrgb&w="+(tall?900:1920);
+if(tall)v.classList.add("tall"),document.getElementById("herocredit").href="https://www.pexels.com/video/shiny-black-car-6873503/";
+const set=on=>{b.classList.toggle("off",!on);b.setAttribute("aria-label",(on?"Pause":"Play")+" background video");if(on){if(!v.src)v.src=base+(tall?"-sd_540_960_25fps.mp4":"-hd_1920_1080_25fps.mp4");v.play().catch(()=>set(false))}else v.pause()};
+b.onclick=()=>set(b.classList.contains("off"));
+v.ontimeupdate=()=>v.classList.toggle("dip",v.duration-v.currentTime<.75);
+set(!(matchMedia("(prefers-reduced-motion:reduce)").matches||navigator.connection?.saveData));})();
+</script>
 </body>
 </html>

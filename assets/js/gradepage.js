@@ -55,7 +55,7 @@ function resultHtml() {
     <ul class="findings">${g.findings.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
     ${compsHtml(g)}
     ${g.asks.length ? `<div class="asks"><div class="mono">Push back on</div><ul>${g.asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
-    <div class="row"><button type="button" class="btn ghost small" data-act="share">${copied || "Share this grade"}</button><a class="link" href="/start">Get competing quotes →</a></div>
+    <div class="row"><button type="button" class="btn ghost small" data-act="share">${copied || "Share this grade"}</button><a class="link" href="/start">Get competing quotes <i class="arr" aria-hidden="true"></i></a></div>
     <p class="faint" style="font-size:12px">Rules of thumb and arithmetic on the numbers you entered, not financial advice. Rates and incentives vary by region and credit.</p></div>`;
 }
 
@@ -69,7 +69,7 @@ function uploadHtml() {
       : `<b>${ai ? "Read another offer" : "Upload the offer"}</b><span>A photo or screenshot of the worksheet, buyer's order or text, or a PDF. We read the numbers for you.</span>`}</button>
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" hidden>
     ${paste ? `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
-      <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <span aria-hidden="true">→</span></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
+      <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <i class="arr" aria-hidden="true"></i></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
       : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
     <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
@@ -92,7 +92,7 @@ function render() {
       <fieldset class="group" style="margin:0"><legend>Does the monthly include sales tax?</legend>${chips("tax_in_monthly", [["no", "No / not sure"], ["yes", "Yes"]])}${S.tax_in_monthly === "yes" ? field(["tax_rate", "Tax rate %", "e.g. 7"]) : ""}</fieldset></div>` : ""}
     <div class="row group"><button type="button" class="link" id="clear">Clear everything</button></div>
   </div><div id="result">${resultHtml()}</div></div>
-  <aside class="note-us" style="margin-top:40px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <span aria-hidden="true">→</span></a></aside>
+  <aside class="note-us" style="margin-top:40px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <i class="arr" aria-hidden="true"></i></a></aside>
   <div id="float">${floatHtml()}</div>`;
 }
 // Look up recent offers on the same car once there's a car name, and again when the car, price or term changes.

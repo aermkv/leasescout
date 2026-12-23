@@ -1,6 +1,6 @@
 import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.js";
 
-// Researched trims and packages per model ("Make|Model" → { trims, packages, checked }); filled in as research lands.
+// Researched trims and packages per model ("Make|Model" => { trims, packages, checked }); filled in as research lands.
 let TRIMS = {};
 fetch("/assets/data/trims.json").then((r) => (r.ok ? r.json() : {})).then((d) => { TRIMS = d || {}; if (STEPS[S.step] === "specs") render(); }).catch(() => {});
 const STATUS_TAG = { check: " (confirm availability)", ending: " (last model year)", coming: " (new for 2027)" };
@@ -48,7 +48,7 @@ const photo = (c) => PHOTOS[c.make + "|" + c.model];
 
 // ---------- step views ----------
 function head(n, title, text) {
-  return `<div class="step-head"><div class="crumb">${n > 1 ? `<button type="button" class="back" data-act="back"><span aria-hidden="true">←</span> Back</button>` : ""}<span class="mono faint">${String(n).padStart(2, "0")} / 05</span></div><h1 id="step-title" tabindex="-1">${title}</h1>${text ? `<p>${text}</p>` : ""}</div>`;
+  return `<div class="step-head"><div class="crumb">${n > 1 ? `<button type="button" class="back" data-act="back"><i class="arr rev" aria-hidden="true"></i> Back</button>` : ""}<span class="mono faint">${String(n).padStart(2, "0")} / 05</span></div><h1 id="step-title" tabindex="-1">${title}</h1>${text ? `<p>${text}</p>` : ""}</div>`;
 }
 
 function vType() {
@@ -58,7 +58,7 @@ function vType() {
     <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${!buy}"><span class="mono">${!buy ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">New cars. Fixed term and monthly payment. Hand it back or buy it out at the end.</span></span></button>
     <button type="button" class="choice" data-act="type" data-v="buy" aria-pressed="${buy}"><span class="mono">${buy ? "Selected" : "Buy"}</span><span><span class="t">Buy</span><br><span class="d">New cars, cash or financed. Dealers quote the out-the-door price.</span></span></button>
   </div>
-  <p class="dim" style="font-size:14px">Shopping used or certified, or need one exact spec? <a class="link" href="/find/">Try the car finder →</a></p>`;
+  <p class="dim" style="font-size:14px">Shopping used or certified, or need one exact spec? <a class="link" href="/find/">Try the car finder <i class="arr" aria-hidden="true"></i></a></p>`;
 }
 
 function vCars() {
@@ -324,7 +324,7 @@ function vDone() {
       <li><span class="w">Then</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
       <li><span class="w">Usually within a week</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
     </ol>
-    ${r.view ? `<div class="note" style="display:grid;gap:12px"><span>Your request has its own page: every dealer we contact, every offer and how each one grades. The link is in your confirmation email too.</span><a class="btn" href="${esc(r.view)}" style="justify-self:start">Track your request <span aria-hidden="true">→</span></a></div>` : ""}
+    ${r.view ? `<div class="note" style="display:grid;gap:12px"><span>Your request has its own page: every dealer we contact, every offer and how each one grades. The link is in your confirmation email too.</span><a class="btn" href="${esc(r.view)}" style="justify-self:start">Track your request <i class="arr" aria-hidden="true"></i></a></div>` : ""}
     <button type="button" class="link" data-act="restart">Start another request</button></div>`;
 }
 
@@ -396,8 +396,8 @@ function render(focus) {
   if (miniOpen && !focus) { const m = document.querySelector(".mini"); if (m) m.open = true; }
   const last = S.step === STEPS.length - 1;
   $("#navbar").style.display = done ? "none" : "";
-  $("#navbar").innerHTML = `${S.step > 0 ? `<button type="button" class="link" data-act="back">← Back</button>` : `<a class="link" href="/">← Home</a>`}
-    <button type="button" class="btn" data-act="next" ${busy ? "disabled" : ""}>${busy ? "Sending…" : last ? "Send request" : ["Choose cars", "Features & colors", S.type === "buy" ? "Payment & area" : "Terms & area", "Last step"][S.step]} <span aria-hidden="true">→</span></button>`;
+  $("#navbar").innerHTML = `${S.step > 0 ? `<button type="button" class="link" data-act="back"><i class="arr rev" aria-hidden="true"></i> Back</button>` : `<a class="link" href="/"><i class="arr rev" aria-hidden="true"></i> Home</a>`}
+    <button type="button" class="btn" data-act="next" ${busy ? "disabled" : ""}>${busy ? "Sending…" : last ? "Send request" : ["Choose cars", "Features & colors", S.type === "buy" ? "Payment & area" : "Terms & area", "Last step"][S.step]} <i class="arr" aria-hidden="true"></i></button>`;
   if (focus) { const t = $("#step-title"); if (t) { t.focus({ preventScroll: true }); window.scrollTo(0, 0); } }
 }
 

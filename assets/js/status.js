@@ -142,6 +142,6 @@ function render(d) {
       ${deal.credit || deal.incentives?.length || deal.no_addons ? `<div><dt>Extras</dt><dd>${esc([deal.credit && "Credit: " + deal.credit, ...(deal.incentives || []), deal.no_addons && "No dealer add-ons"].filter(Boolean).join(" · "))}</dd></div>` : ""}
     </dl></section>
   <footer class="foot"><p>Questions or changes? Reply to any of our emails, or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>. Nothing is signed or committed without you.</p>
-    <p><a class="link" href="/grade">Have a written offer from somewhere else? Grade it →</a></p></footer>`;
+    <p><a class="link" href="/grade">Have a written offer from somewhere else? Grade it <i class="arr" aria-hidden="true"></i></a></p></footer>`;
 }
 load();
