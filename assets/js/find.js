@@ -119,10 +119,10 @@ async function submit() {
   busy = true; render();
   try {
     const r = await fetch("/api/spec", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...F, sent: undefined, website: (document.querySelector(".hp") || {}).value || "", source: window.specscoutSource ? specscoutSource() : "" }) });
+      body: JSON.stringify({ ...F, sent: undefined, website: (document.querySelector(".hp") || {}).value || "", source: window.specscoutSource ? specscoutSource() : "", test: !!window.specscoutTest?.() }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "That didn't go through.");
-    F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id };
+    F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id }; window.specscoutEvent?.("find:sent");
     save(); window.scrollTo({ top: 0 });
   } catch (e) { err = e.message + " Try again in a minute."; }
   busy = false; render();

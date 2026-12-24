@@ -2,7 +2,7 @@
 // ready for the grader. The grade itself is computed by assets/js/grade.js, in the browser and here for the log.
 // Needs ANTHROPIC_API_KEY in Vercel. Files are not stored; the extracted numbers are logged in grade_requests.
 import crypto from "node:crypto";
-import { handle, send, readJson, db, isAdmin } from "./_lib.js";
+import { handle, send, readJson, db, isAdmin, saveWith, sign } from "./_lib.js";
 import { findComps } from "./_comps.js";
 import { gradeOffer, cleanOffer, deriveOffer } from "../assets/js/grade.js";
 
@@ -117,8 +117,10 @@ export default handle(async (req, res) => {
   const grade = gradeOffer(offer, comps);
   const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5)].map((n) => String(n).slice(0, 300)), grade, comps };
   if (!admin) {
-    await db("grade_requests", { method: "POST", body: { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
-      source: "ai-read", ip_hash: ip, notes: b.src ? "From: " + String(b.src).slice(0, 80) : null, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" } }).catch(() => {});
+    const [log] = await saveWith("grade_requests", "POST", { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
+      source: "ai-read", ip_hash: ip, notes: b.src ? "From: " + String(b.src).slice(0, 80) : null, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" },
+      { corrections: { read: Object.keys(cleaned).filter((k) => k !== "type") }, ...(b.test === true ? { is_test: true } : {}) }).catch(() => []);
+    if (log && log.id) { result.id = log.id; result.token = sign("read:" + log.id); }   // lets this browser report corrections
   }
   send(res, 200, result);
 });

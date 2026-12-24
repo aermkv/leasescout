@@ -277,7 +277,7 @@ function vSend() {
   const tone = TONES.find((t) => t.id === S.tone) || TONES[0];
   const senderCards = [
     { id: "scout", tag: "Recommended", title: "Spec Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
-    { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied." }
+    { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied. Some dealers may hear from our inbox instead, so we can see which gets more replies." }
   ];
   return head(5, "Hand it off", "You hear from us once there are quotes worth comparing, not once per dealer.") + `
   <div class="row2 group">
@@ -310,7 +310,7 @@ function vDone() {
   const g = params.get("google");
   let gmail = "";
   if (S.sender === "gmail") {
-    if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Dealer emails will go out from your address, and replies will come to us with you copied.</p>`;
+    if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Most dealer emails will go out from your address, some from our inbox so we can compare, and replies will come to us with you copied.</p>`;
     else gmail = `<div class="preview" style="gap:14px"><b>One more step: connect Gmail</b><p class="dim" style="white-space:normal">Google will ask to let Spec Scout <b>send email on your behalf</b>. We can't read your inbox. While we're in beta, Google shows an "unverified app" notice first: tap <b>Advanced</b>, then <b>Go to Spec Scout</b>.</p>
       ${g === "error" ? `<p class="err">That didn't go through. Try again, or switch to having Spec Scout send it.</p>` : ""}
       <a class="gbtn" href="${esc(r.connectUrl || "#")}"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</a>
@@ -427,18 +427,19 @@ function go(delta) {
   const from = S.step;
   S.step = Math.max(0, Math.min(STEPS.length - 1, S.step + delta));
   S.maxStep = Math.max(S.maxStep || 0, S.step);
+  if (S.step) window.specscoutEvent?.("start:" + STEPS[S.step]);
   save(); swap(S.step - from, () => render(true));
 }
 
 async function submit() {
   busy = true; render();
-  const payload = Object.assign({}, S, { step: undefined, submitted: undefined, updates: "Email", website: (document.querySelector(".hp") || {}).value || "", source: (window.specscoutSource ? specscoutSource() : "") + " " + location.pathname, ua: navigator.userAgent });
+  const payload = Object.assign({}, S, { step: undefined, submitted: undefined, updates: "Email", website: (document.querySelector(".hp") || {}).value || "", source: (window.specscoutSource ? specscoutSource() : "") + " " + location.pathname, test: !!window.specscoutTest?.(), ua: navigator.userAgent });
   try {
     const r = await fetch("/api/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.id) throw new Error(j.error || "The server didn't accept the request.");
     S.submitted = { id: j.id, token: j.token || "", connectUrl: j.connectUrl || "", view: j.view || "", at: new Date().toISOString() };
-    busy = false; error = ""; save(); render(true);
+    busy = false; error = ""; window.specscoutEvent?.("start:sent"); save(); render(true);
   } catch (e) {
     busy = false; error = "Couldn't send just now (" + e.message + "). Your answers are saved on this device; try again in a minute."; render();
   }

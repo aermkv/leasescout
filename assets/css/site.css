@@ -15,6 +15,7 @@ h1,h2,h3,p,ul,ol,figure{margin:0;padding:0}
 ul,ol{list-style:none}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--signal);outline-offset:3px}
+[tabindex="-1"]:focus-visible{outline:none} /* headings focused for screen readers after a step change */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 .mono{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase}

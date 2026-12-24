@@ -41,6 +41,14 @@ export async function db(path, { method = "GET", body, prefer } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// Saves a row with extra tracking columns; if the database doesn't have them yet, saves it without.
+export async function saveWith(path, method, body, extra) {
+  const go = (b) => db(path, { method, body: b, prefer: "return=representation" });
+  if (!extra || !Object.keys(extra).length) return go(body);
+  try { return await go({ ...body, ...extra }); }
+  catch (e) { if (!/PGRST204|42703|column/i.test(e.message)) throw e; return go(body); }
+}
+
 // Supabase Storage (private "offers" bucket) with the same server key.
 export async function storage(path, { method = "GET", body, type, json } = {}) {
   const base = env("SUPABASE_URL").replace(/\/+$/, "").replace(/\/rest\/v1$/, "");

@@ -12,7 +12,7 @@ export default handle(async (req, res) => {
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
   const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note`);
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
-  const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note&order=created_at.asc`);
+  const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note&order=created_at.asc`);
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
   const pick = (o, keys) => Object.fromEntries(keys.map((x) => [x, o[x]]));
   send(res, 200, {

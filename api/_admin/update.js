@@ -15,6 +15,8 @@ export default handle(async (req, res) => {
   if (b.status !== undefined) { if (!STATUS[b.table].includes(b.status)) return send(res, 400, { error: "Bad status" }); patch.status = b.status; }
   if (b.notes !== undefined) patch.notes = String(b.notes).slice(0, 5000);
   if (b.user_note !== undefined && b.table === "requests") patch.user_note = String(b.user_note).slice(0, 2000);
+  if (b.is_test !== undefined) patch.is_test = b.is_test === true;
+  if (b.minutes !== undefined && b.table !== "grade_requests") patch.minutes = b.minutes === "" || b.minutes === null ? null : Math.max(0, Math.min(100000, parseInt(b.minutes, 10) || 0));
   if (!Object.keys(patch).length) return send(res, 400, { error: "Nothing to change" });
   const [row] = await db(`${b.table}?id=eq.${b.id}`, { method: "PATCH", body: patch, prefer: "return=representation" });
   send(res, 200, { ok: true, row });

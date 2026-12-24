@@ -73,7 +73,7 @@ function uploadHtml() {
       : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
     <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
-    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${ai.id ? `<div style="margin-top:12px">${ai.ok ? "Thanks, that helps us check how well it reads." : `<button type="button" class="btn ghost small" data-act="allok">The numbers are right now</button>`}</div>` : ""}</div>` : ""}
   </section>`;
 }
 function render() {
@@ -125,6 +125,18 @@ async function share() {
   try { await navigator.clipboard.writeText(text); copied = "Copied"; } catch { copied = "Couldn't copy"; }
   paint(); setTimeout(() => { copied = ""; paint(); }, 2000);
 }
+const ev = (s) => window.specscoutEvent?.(s);
+// Tells us which numbers the AI got wrong, so reading accuracy can be measured. Numbers only, never the car, dealer or names.
+let fixTimer = 0;
+function fixed(k) {
+  if (!ai || !ai.id || ["car", "dealer", "addon_names", "base_mf", "preapproved_apr"].includes(k)) return;
+  if (S[k] === ai.was[k]) delete ai.fixes[k]; else ai.fixes[k] = S[k];
+  clearTimeout(fixTimer); fixTimer = setTimeout(sendFixes, 1500);
+}
+function sendFixes() {
+  if (!ai || !ai.id) return;
+  fetch("/api/event", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ read: ai.id, token: ai.token, fixes: ai.fixes, ok: ai.ok }) }).catch(() => {});
+}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 async function shrink(f) {
@@ -142,7 +154,7 @@ const b64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onloa
 async function read(payload, from) {
   reading = true; err = ""; render();
   try {
-    const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, ua: navigator.userAgent, src: window.specscoutSource ? specscoutSource() : "" }) });
+    const r = await fetch("/api/grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, ua: navigator.userAgent, src: window.specscoutSource ? specscoutSource() : "", test: !!window.specscoutTest?.() }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Couldn't read that one. Try a clearer photo, or type the numbers in.");
     const o = j.offer || {}, keys = [];
@@ -156,7 +168,7 @@ async function read(payload, from) {
     if (j.car) { S.car = j.car; keys.push("car"); }
     if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
     comps = j.comps || null;
-    example = false; ai = { from, notes: j.notes || [], keys }; paste = false; save();
+    example = false; ai = { from, notes: j.notes || [], keys, id: j.id, token: j.token, was: { ...S }, fixes: {}, ok: false }; ev("grade:read"); ev("grade:result"); paste = false; save();
   } catch (x) { err = x.message; }
   reading = false; render(); if (!err) loadSales();
   if (ai && !err) document.querySelector(".aiok")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -173,7 +185,7 @@ document.addEventListener("input", (e) => {
   S[k] = e.target.value;
   if (k === "mf" || k === "monthly") delete S.mf_derived;
   if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
-  save();
+  save(); fixed(k); if (!example && gradeOffer(offer(), null).grade) ev("grade:result");
   e.target.closest(".field")?.classList.remove("ai");
   if (!["car", "dealer"].includes(k)) paint();
   loadComps();
@@ -184,10 +196,11 @@ document.addEventListener("dragleave", (e) => { e.target.closest?.("#drop")?.cla
 document.addEventListener("drop", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); if (!reading) readFile(e.dataTransfer.files[0]); } });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); render(); loadComps(0); return; }
+  if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); if (b.dataset.k !== "type") fixed(b.dataset.k); render(); loadComps(0); return; }
   if (b.id === "more") { more = !more; render(); return; }
-  if (b.dataset.act === "share") { share(); return; }
-  if (b.dataset.act === "example") { S = { ...blank, ...EXAMPLE }; example = true; ai = null; save(); render(); loadComps(0); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (b.dataset.act === "share") { ev("grade:share"); share(); return; }
+  if (b.dataset.act === "allok") { ai.ok = true; clearTimeout(fixTimer); sendFixes(); render(); return; }
+  if (b.dataset.act === "example") { S = { ...blank, ...EXAMPLE }; example = true; ai = null; ev("grade:example"); save(); render(); loadComps(0); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   if (b.id === "drop" && !reading) $("#file").click();
   if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
   if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }

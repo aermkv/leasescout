@@ -40,8 +40,14 @@ select{min-height:40px;width:auto;min-width:180px}
 .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .ogrid label{display:grid;gap:4px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
 .ogrid input,.ogrid select{min-height:38px;font-size:14px;padding:0 10px;min-width:0;width:100%}
+.ogrid input[type=datetime-local]{background:var(--raise);color:var(--paper);border:1px solid var(--line2);border-radius:var(--r-sm);color-scheme:dark}
 .ogrid .w2{grid-column:span 2}
 .live{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
+.nums{display:grid;gap:14px}@media (min-width:900px){.nums{grid-template-columns:1fr 1fr}}
+.nbox{border:1px solid var(--line2);border-radius:var(--r);background:var(--raise);padding:18px;display:grid;gap:12px;align-content:start;min-width:0}
+.nbox h2{font-size:15px;font-weight:600;margin:0}.nbox p{font-size:13px;margin:0}
+.nt{width:100%;border-collapse:collapse;font-size:14px}.nt th{text-align:left;font-weight:500;font-size:12px;color:var(--faint)}.nt th,.nt td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}.nt tr:last-child td{border-bottom:0}
+.nt td:not(:first-child),.nt th:not(:first-child){text-align:right}
 .small{min-height:36px!important;padding:0 14px!important;font-size:11px!important}
 @media (max-width:640px){.req>summary{grid-template-columns:1fr auto}.req>summary .when{display:none}.kv{grid-template-columns:1fr}}
 </style>
@@ -51,11 +57,14 @@ select{min-height:40px;width:auto;min-width:180px}
 <main id="app"></main>
 <script type="module">
 import { gradeOffer, money } from "/assets/js/grade.js";
+import { stats, isTest } from "/assets/js/stats.js";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const when = (d) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const STATUS = { requests: ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"], spec_requests: ["new", "searching", "sent", "closed"], grade_requests: ["new", "reviewed", "closed"] };
-const OSTAGES = ["contacted", "replied", "quoted", "negotiating", "final", "passed"];
+const VOICE = { brief: "brief: two or three lines, straight to the numbers", friendly: "friendly: warmer, a little conversational", business: "businesslike: organized and direct" };
+const local = (d) => { if (!d) return ""; const x = new Date(d); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+const OSTAGES = ["planned", "contacted", "replied", "quoted", "negotiating", "final", "passed"];
 const LEASE_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["monthly", "Monthly"], ["das", "Due at signing"], ["term", "Term mo"], ["miles", "Miles/yr"], ["payments", "Pmts after signing"], ["mf", "MF or APR"], ["residual_pct", "Residual %"], ["acq_fee", "Acq fee"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["rebates", "Rebates"], ["base_mf", "Base MF"], ["tax_rate", "Tax % (if in monthly)"]];
 const BUY_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["rebates", "Rebates"], ["otd", "Out the door"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["tax_rate", "Tax %"], ["apr", "APR %"], ["term", "Term mo"], ["down", "Down"], ["trade_value", "Trade value"], ["preapproved_apr", "Pre-approved %"], ["monthly", "Quoted monthly"]];
 let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "", ops = null;
@@ -79,7 +88,9 @@ const badge = (g) => g && g.grade ? `<span class="gbadge g${g.grade}" title="${e
 function offerForm(q, o) {
   const type = q.deal_type === "buy" ? "buy" : "lease", v = (o && o.offer) || {}, F = type === "buy" ? BUY_F : LEASE_F;
   const carOpts = (q.cars || []).map((c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" "));
-  return `<div class="of" data-oform data-rid="${q.id}" data-oid="${o ? o.id : ""}" data-type="${type}">
+  const plan = o && o.voice ? `<p class="note" style="margin:0;font-size:13px"><span>Send from <b>${o.sender === "gmail" ? "their Gmail" : "the Spec Scout inbox"}</b>. Voice <b>${VOICE[o.voice] || o.voice}</b>.${o.split ? ` Picked at random (${esc(o.split.replace(",", " and "))}), so please keep to it.` : ""}</span></p>`
+    : !o && data.funnel ? `<p class="faint" style="margin:0;font-size:13px">Add the dealer first, with stage "planned". You'll then see which inbox and voice to use. Set it to "contacted" once the email is out.</p>` : "";
+  return `<div class="of" data-oform data-rid="${q.id}" data-oid="${o ? o.id : ""}" data-type="${type}">${plan}
     <textarea data-x="paste" placeholder="Paste the dealer's email or text here, then Read with AI to fill the numbers in" style="min-height:64px"></textarea>
     <div class="row"><button class="btn ghost small" data-act="oread">Read with AI</button>
       <label class="link" style="cursor:pointer">or upload a photo/PDF<input type="file" data-x="ofile" accept="image/jpeg,image/png,image/webp,application/pdf" hidden></label><span class="mono faint rd"></span></div>
@@ -88,6 +99,7 @@ function offerForm(q, o) {
       <label>City<input type="text" data-x="dealer_city" value="${esc(o ? o.dealer_city : "")}"></label>
       <label class="w2">Car<input type="text" data-x="car" list="cars-${q.id}" value="${esc(o ? o.car : carOpts[0] || "")}"><datalist id="cars-${q.id}">${carOpts.map((c) => `<option value="${esc(c)}">`).join("")}</datalist></label>
       <label>Stage<select data-x="stage">${OSTAGES.map((s) => `<option ${o && o.stage === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+      ${data.funnel ? [["sent_at", "Email sent"], ["replied_at", "First reply"], ["quoted_at", "First full quote"]].map(([k, l]) => `<label class="w2">${l}<input type="datetime-local" data-t="${k}" value="${local(o && o[k])}" data-was="${local(o && o[k])}"></label>`).join("") : ""}
       ${F.map(([k, l]) => `<label${k === "addon_names" ? ' class="w2"' : ""}>${l}<input type="text" data-o="${k}" ${k === "addon_names" ? "" : 'inputmode="decimal"'} value="${esc(v[k] ?? (k === "term" && !o ? (type === "lease" ? q.months || 36 : "") : k === "miles" && !o ? String(q.miles || "").replace(/\D/g, "") : ""))}"></label>`).join("")}
       ${type === "lease" ? `<label>First pmt in DAS?<select data-o="first_in_das"><option value="yes">yes</option><option value="no" ${v.first_in_das === false ? "selected" : ""}>no</option></select></label>
       <label>Tax in monthly?<select data-o="tax_in_monthly"><option value="no">no</option><option value="yes" ${v.tax_in_monthly ? "selected" : ""}>yes</option></select></label>` : ""}
@@ -148,26 +160,46 @@ function gradeCard(g) {
 function card(table, r, title, details, extra = "") {
   return `<details class="req" data-id="${r.id}" data-table="${table}" data-key="r-${r.id}" ${open.has("r-" + r.id) ? "open" : ""}><summary>
     <span class="st ${r.status}">${esc(r.status)}</span>
-    <span class="who"><b>${esc(r.name)} · ${esc(title)}</b><span>${esc(r.email)}${r.zip ? " · " + esc(r.zip) : ""}</span></span>
+    <span class="who"><b>${esc(r.name)} · ${esc(title)}${isTest(r) ? ` <span class="faint" style="font-weight:400">· test</span>` : ""}</b><span>${esc(r.email)}${r.zip ? " · " + esc(r.zip) : ""}</span></span>
     <span class="mono faint when">${when(r.created_at)}</span></summary>
     <div class="body">${details}
       <div class="row"><select data-f="status">${STATUS[table].map((s) => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
       <button class="btn ghost" data-act="save" style="min-height:40px">Save</button><span class="mono faint saved"></span></div>
+      ${"is_test" in r ? `<div class="row" style="font-size:13px">${"minutes" in r ? `<label class="row" style="gap:8px">Your minutes so far <input type="text" inputmode="numeric" data-f="minutes" value="${r.minutes ?? ""}" style="width:80px;min-height:38px"></label><button class="link" data-act="plus15">+15</button>` : ""}
+        <label class="check" style="font-size:13px;grid-template-columns:18px 1fr"><input type="checkbox" data-f="is_test" ${isTest(r) ? "checked" : ""}><span>This is a test (leave it out of the numbers)</span></label></div>` : ""}
       <textarea data-f="notes" placeholder="Private notes: dealers contacted, quotes, next step">${esc(r.notes || "")}</textarea>${extra}</div></details>`;
+}
+const n1 = (x, u = "") => x == null ? "—" : (Math.abs(x) >= 10 ? Math.round(x) : Math.round(x * 10) / 10).toLocaleString("en-US") + u;
+const span = (h) => h == null ? "—" : h < 48 ? n1(h, " h") : n1(h / 24, " days");
+const table = (cols, rows) => `<div style="overflow-x:auto"><table class="nt"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+function numbers() {
+  const mine = localStorage.getItem("specscout-test") === "1", me = `<label class="check note" style="font-size:14px;grid-template-columns:18px 1fr;margin-bottom:18px"><input type="checkbox" data-act="mytest" ${mine ? "checked" : ""}><span>Treat everything I do in this browser as a test</span></label>`;
+  if (!data.funnel) return me + `<p class="note">Tracking isn't on yet. Run the December 24 SQL in Supabase, then refresh.</p>`;
+  const s = stats(data), v = s.service, r = s.reading, few = Math.min(...s.senders.map((x) => x.sent)) < 93;
+  const box = (title, body, foot = "") => `<section class="nbox"><h2>${title}</h2>${body}${foot ? `<p class="faint">${foot}</p>` : ""}</section>`;
+  const tiles = (l) => `<dl class="metrics">${l.map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("")}</dl>`;
+  const arms = (l) => table(["", "Sent", "Replied", "Full quote", "Typical reply"], l.map((x) => [x.label, x.sent, x.sent ? `${x.replied} (${x.replyPct}%)` : "—", x.sent ? `${x.quoted} (${x.quotePct}%)` : "—", span(x.replyHours)]));
+  return me + `<div class="nums">
+    ${box("The service", tiles([["Real requests", v.requests], ["Dealers emailed", v.dealers], ["Quotes per shopper", n1(v.quotesEach)], ["Request to first quote", span(v.firstQuote)], ["Your minutes per request", n1(v.minutes)], ["Lease movement", v.leaseMove == null ? "—" : money(v.leaseMove) + "/mo"], ["Purchase movement", v.buyMove == null ? "—" : money(v.buyMove)]]), `Middle values. Movement is first quote to latest, same dealer, across ${v.moves} offer${v.moves === 1 ? "" : "s"}. ${v.tests} test request${v.tests === 1 ? "" : "s"} left out.`)}
+    ${box("How well uploads are read", tiles([["Uploads", r.reads], ["Checked by a person", r.checked], ["Numbers read right", r.accuracy == null ? "—" : r.accuracy + "%"], ["Numbers missed", r.checked ? r.missed : "—"]]), r.wrong.length ? "Corrected most: " + r.wrong.slice(0, 5).map(([k, n]) => `${esc(k)} (${n})`).join(", ") : "Counts only uploads where someone confirmed or corrected the numbers.")}
+    ${s.paths.map((p) => box(p.title, table(["Step", "Visits", "Of those who opened it"], p.rows.map((x) => [x.label, x.n, x.pct == null ? "—" : x.pct + "%"])))).join("")}
+    ${box("Where visits come from", s.sources.length ? table(["Source", "Visits", "Got a grade", "Sent a request"], s.sources.map((x) => [esc(x.src), x.visits, x.graded, x.sent])) : `<p class="empty">No visits yet.</p>`)}
+    ${box("Dealer emails: which inbox", arms(s.senders), few ? "Treat this as a hint. Telling a 50% reply rate from 70% takes about 93 dealers in each row." : "")}
+    ${box("Dealer emails: which voice", arms(s.voices), "Only dealers picked at random are counted.")}</div>`;
 }
 function render() {
   const app = $("#app");
   if (!key) { app.innerHTML = `<form class="login"><h1 class="h2">Operator</h1><div class="field"><label for="k">Admin key</label><input id="k" type="password" autocomplete="current-password"></div><p class="err">${esc(msg)}</p><button class="btn">Open</button></form>`; return; }
   if (!data) { app.innerHTML = `<p class="mono faint">${esc(msg || "Loading…")}</p>`; return; }
   const lists = { quotes: data.quotes, specs: data.specs, grades: data.grades || [] };
-  const list = lists[tab];
+  const list = lists[tab] || [];
   const fresh = (l) => l.filter((x) => x.status === "new").length;
   const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)}</p>`
-    : `<p class="note" style="margin:0 0 18px">Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</p>`;
+    : `<p class="note" style="margin:0 0 18px"><span>Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</span></p>`;
   const t = (id, label, l) => `<button class="chip" data-tab="${id}" aria-pressed="${tab === id}">${label} · ${l.length}${fresh(l) ? ` (${fresh(l)} new)` : ""}</button>`;
-  app.innerHTML = opsBar + `<div class="tabs">${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}
+  app.innerHTML = opsBar + `<div class="tabs">${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}<button class="chip" data-tab="numbers" aria-pressed="${tab === "numbers"}">Numbers</button>
     <button class="chip" data-act="reload">Refresh</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page <i class="arr out" aria-hidden="true"></i></a></div>
-    ${list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
+    ${tab === "numbers" ? numbers() : list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
 }
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
 document.addEventListener("input", (e) => { const f = e.target.closest("[data-oform]"); if (f && e.target.dataset.o) f.querySelector(".live").innerHTML = liveGrade(f.dataset.type, readOffer(f), formComps(f)); });
@@ -198,6 +230,7 @@ async function aiRead(f, payload) {
   } catch (err) { out.textContent = "Couldn't read: " + err.message; }
 }
 document.addEventListener("change", async (e) => {
+  if (e.target.dataset.act === "mytest") { try { e.target.checked ? localStorage.setItem("specscout-test", "1") : localStorage.removeItem("specscout-test"); } catch {} return; }
   if (e.target.dataset.x !== "ofile" || !e.target.files[0]) return;
   const file = e.target.files[0], f = e.target.closest("[data-oform]");
   if (file.size > 3.2e6) { f.querySelector(".rd").textContent = "Over 3 MB. Use a screenshot."; return; }
@@ -216,6 +249,7 @@ document.addEventListener("click", async (e) => {
     try {
       const body = { table: box.dataset.table, id: box.dataset.id, status: box.querySelector("[data-f=status]").value, notes: box.querySelector("[data-f=notes]").value };
       const un = box.querySelector("[data-f=user_note]"); if (un) body.user_note = un.value;
+      const mi = box.querySelector("[data-f=minutes]"), te = box.querySelector("[data-f=is_test]"); if (mi) body.minutes = mi.value; if (te) body.is_test = te.checked;
       const j = await api("/api/admin/update", { method: "POST", body: JSON.stringify(body) });
       const l = { requests: data.quotes, spec_requests: data.specs, grade_requests: data.grades }[box.dataset.table]; const i = l.findIndex((x) => x.id === j.row.id); if (i >= 0) l[i] = { ...l[i], ...j.row };
       out.textContent = "Saved"; box.querySelector(".st").textContent = j.row.status; box.querySelector(".st").className = "st " + j.row.status;
@@ -226,15 +260,17 @@ document.addEventListener("click", async (e) => {
     if (t.dataset.act === "odel" && !confirm("Delete this dealer and its offer?")) return;
     const x = (k) => f.querySelector(`[data-x=${k}]`);
     const body = t.dataset.act === "odel" ? { id: f.dataset.oid, delete: true } : { id: f.dataset.oid || undefined, request_id: f.dataset.rid, dealer: x("dealer").value, dealer_city: x("dealer_city").value, car: x("car").value, stage: x("stage").value, note: x("note").value, visible: x("visible").checked, offer: readOffer(f) };
+    if (t.dataset.act === "osave") f.querySelectorAll("[data-t]").forEach((i) => { if (i.value !== i.dataset.was) body[i.dataset.t] = i.value ? new Date(i.value).toISOString() : ""; });
     try {
       out.textContent = "Saving…";
       const j = await api("/api/admin/offer", { method: "POST", body: JSON.stringify(body) });
       const q = data.quotes.find((r) => r.id === f.dataset.rid); q.offers = q.offers || [];
       if (j.deleted) q.offers = q.offers.filter((o) => o.id !== j.deleted);
-      else { const i = q.offers.findIndex((o) => o.id === j.row.id); if (i >= 0) q.offers[i] = j.row; else { q.offers.push(j.row); open.delete("new-" + q.id); } }
+      else { const i = q.offers.findIndex((o) => o.id === j.row.id); if (i >= 0) q.offers[i] = j.row; else { q.offers.push(j.row); open.delete("new-" + q.id); open.add("o-" + j.row.id); } }
       render();
     } catch (err) { out.textContent = err.status === 502 ? "Didn't save. Has the Dec 20 SQL been run?" : "Didn't save: " + err.message; }
   }
+  else if (t.dataset.act === "plus15") { const i = box.querySelector("[data-f=minutes]"); i.value = (parseInt(i.value, 10) || 0) + 15; }
   else if (t.dataset.act === "oread") {
     const f = t.closest("[data-oform]"), txt = f.querySelector("[data-x=paste]").value;
     if (txt.trim().length < 20) { f.querySelector(".rd").textContent = "Paste the dealer's email first, or upload a file."; return; }
