@@ -45,7 +45,7 @@ const market = () => comps || sales ? { ...(comps || { list: [], discounts: [] }
 function resultHtml() {
   const g = gradeOffer(offer(), market());
   if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Upload the offer or fill in the numbers, and the grade appears here.</p>
-    <p class="dim" style="font-size:14px">No offer yet? <button type="button" class="link" data-act="example">See an example</button></p></div>`;
+    <p class="dim" style="font-size:14px">No offer yet? <button type="button" class="link say" data-act="example">See an example</button></p></div>`;
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   const m = g.metrics, lease = g.kind === "lease";
   const tiles = lease ? [["Effective / mo", money(m.effective)], ["% of MSRP / mo", m.onePct != null ? m.onePct + "%" : "—"], ["Off MSRP", m.discount != null ? m.discount + "%" : "—"], ["Rate", m.apr != null ? "≈" + m.apr + "% APR" : "—"]]
@@ -70,7 +70,7 @@ function uploadHtml() {
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" hidden>
     ${paste ? `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
       <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <i class="arr" aria-hidden="true"></i></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
-      : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
+      : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
     <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
     ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>` : ""}
@@ -82,7 +82,7 @@ function render() {
   <section class="hero"><div class="mono faint">Free deal grader · lease or buy · new or used</div>
     <h1 class="h1">Grade your car offer.</h1>
     <p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p></section>
-  ${example ? `<p class="demo mono">Example offer with made-up numbers. <button type="button" class="link" id="clear">Clear it and enter mine</button></p>` : ""}
+  ${example ? `<p class="demo mono">Example offer with made-up numbers. <button type="button" class="link say" id="clear">Clear it and enter mine</button></p>` : ""}
   <div class="gr"><div>
     ${uploadHtml()}
     <h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>
