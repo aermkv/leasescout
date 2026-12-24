@@ -30,6 +30,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.ghost:hover{border-color:var(--paper)}
 .link{font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;text-decoration:none;color:var(--dim);min-height:44px;display:inline-flex;align-items:center;background:none;border:0;cursor:pointer;padding:0}
 .link:hover{color:var(--paper)}
+.link.say{font-family:var(--body);font-size:inherit;font-weight:600;letter-spacing:0;text-transform:none;color:var(--paper)}
+.link.say .arr{width:17px;height:15px;margin-left:.5em}
 
 /* Arrow: same drawing and hover glide as the Gardian site; takes the text color */
 .arr{--a:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 23 20'%3E%3Cpath d='M12.9864 20L11.2653 18.3036L18.3508 11.2277H0V8.77232H18.3508L11.2653 1.71875L12.9864 0L23 10L12.9864 20Z'/%3E%3C/svg%3E");display:inline-block;flex:none;width:21px;height:18px;margin-left:.7em;vertical-align:-.3em;background:currentColor;-webkit-mask:var(--a) center/contain no-repeat;mask:var(--a) center/contain no-repeat;transition:transform .35s cubic-bezier(.25,.1,.25,1)}

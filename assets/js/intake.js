@@ -58,7 +58,7 @@ function vType() {
     <button type="button" class="choice" data-act="type" data-v="lease" aria-pressed="${!buy}"><span class="mono">${!buy ? "Selected" : "Lease"}</span><span><span class="t">Lease</span><br><span class="d">New cars. Fixed term and monthly payment. Hand it back or buy it out at the end.</span></span></button>
     <button type="button" class="choice" data-act="type" data-v="buy" aria-pressed="${buy}"><span class="mono">${buy ? "Selected" : "Buy"}</span><span><span class="t">Buy</span><br><span class="d">New cars, cash or financed. Dealers quote the out-the-door price.</span></span></button>
   </div>
-  <p class="dim" style="font-size:14px">Shopping used or certified, or need one exact spec? <a class="link" href="/find/">Try the car finder <i class="arr" aria-hidden="true"></i></a></p>`;
+  <p class="dim" style="font-size:14px">Shopping used or certified, or need one exact spec? <a class="link say" href="/find/">Try the car finder <i class="arr" aria-hidden="true"></i></a></p>`;
 }
 
 function vCars() {
