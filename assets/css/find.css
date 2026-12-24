@@ -1,26 +1,35 @@
-/* Car finder. Phone: filters on top (collapse after a search), results below. Desktop: filters left, results right. */
-.find{display:grid;min-height:calc(100vh - 77px)}
-.filters{padding:28px var(--pad) 32px;border-bottom:1px solid var(--line);min-width:0}
-.results{padding:28px var(--pad) 80px;outline:none;min-width:0}
-.f-head{display:grid;gap:12px;margin-bottom:28px}
+/* Car finder. Phone: one column. Desktop: intro on the left, the whole form beside it in two columns, sized to fit one screen. */
+.filters{padding:28px var(--pad) 32px;min-width:0}
+.results{padding:40px var(--pad) 80px;outline:none;min-width:0}
+.filters[hidden],.results[hidden]{display:none}
+.f-head{display:grid;gap:12px;margin-bottom:28px;align-content:start}
 .f-head h1{font-size:clamp(52px,12vw,84px)}
 .f-head p{font-size:15px;max-width:44ch}
+.f-head .eg{font-size:13px;line-height:1.5;color:var(--dim);display:grid;gap:4px;border-left:2px solid var(--line2);padding-left:12px;margin-top:4px}
+.f-head .eg .mono{font-size:10px}
 .f-body .btn{width:100%}
+.f-body .small-note{margin:10px 0 0}.f-body .err:empty{display:none}
+.row3{display:grid;gap:12px;grid-template-columns:1fr 1fr}.row3>:last-child{grid-column:1/-1}
 .lbl{padding:0 0 8px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
-.f-toggle{display:none}
-@media (max-width:999px){
-  .filters[data-collapsed=true]{padding-top:12px;padding-bottom:12px}
-  .filters[data-collapsed=true] .f-head,.filters[data-collapsed=true] .f-body{display:none}
-  .filters[data-collapsed=true] .f-toggle{display:grid}
-  .f-toggle{grid-template-columns:auto 1fr auto;gap:12px;align-items:center;width:100%;min-height:52px;padding:0 14px;background:var(--raise);border:1px solid var(--line2);color:var(--paper);text-align:left;cursor:pointer;font-size:14px}
-  .f-toggle span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .f-toggle .mono:last-child{color:var(--signal)}
-}
+.where{display:grid;gap:16px}
+.where fieldset{border:0;padding:0;margin:0;min-width:0}
 @media (min-width:1000px){
-  .find{grid-template-columns:400px minmax(0,1fr)}
-  .filters{border-bottom:0;border-right:1px solid var(--line);padding:40px 28px;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}
-  .results{padding:40px var(--pad) 80px}
-  .filters .row2{grid-template-columns:1fr 1fr}
+  .filters{padding-top:28px;padding-bottom:28px}
+  .f-head p{max-width:80ch}.f-head h1{font-size:56px}.f-head h1 br{display:none}
+  .f-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+  .f-body .group{margin:0 0 14px}
+  .f-body .row2{grid-template-columns:1fr 1fr;gap:12px}.row3{grid-template-columns:1fr 1fr 1.5fr}.row3>:last-child{grid-column:auto}
+  .where{grid-template-columns:96px minmax(0,1fr)}
+  .f-body .field{gap:6px}.f-body legend{padding-bottom:6px}
+  .f-body :is(input[type=text],input[type=email],select){min-height:42px;font-size:15px;padding-left:12px}
+  .f-body .field textarea{min-height:64px;padding:9px 12px;font-size:15px}
+  .f-body .chips{gap:6px}.f-body .chip{min-height:34px;padding:0 10px;font-size:13px}
+  .f-body .swatches{gap:4px;justify-content:space-between}.f-body .sw{width:46px;gap:7px;font-size:10px;align-content:start}.f-body .sw span.c{width:28px;height:28px}
+  .f-body .btn{min-height:48px}
+}
+@media (min-width:1180px){
+  .filters{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:40px;max-width:1360px}
+  .f-head{margin:0}.f-head h1{font-size:clamp(48px,4.6vw,64px)}.f-head h1 br{display:inline}.f-head p{font-size:14px;max-width:44ch}
 }
 .r-empty{border:1px dashed var(--line2);padding:28px;display:grid;gap:18px;max-width:720px}
 .r-empty.small{padding:20px;color:var(--dim);font-size:14px;margin-bottom:12px}
@@ -67,4 +76,3 @@
 .f-body textarea:focus{outline:2px solid var(--signal);outline-offset:-1px}
 .sent{display:grid;gap:18px;max-width:640px}
 .sent .btn{justify-self:start}
-@media (min-width:1000px){.filters[hidden]{display:none}.find:has(.filters[hidden]){grid-template-columns:minmax(0,1fr)}}

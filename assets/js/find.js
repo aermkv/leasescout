@@ -39,46 +39,51 @@ function vForm() {
   return `
   <div class="f-head">
     <span class="mono beta">Car finder · Beta · Free</span>
-    <h1 class="display">Find the<br>exact car.</h1>
+    <h1 class="display">Find the <br>exact car.</h1>
     <p class="dim">Describe it down to the options. We search dealer listings nationwide, check each match against its photos and window sticker, then get the out-the-door price in writing from each dealer.</p>
+    <p class="eg"><span class="mono faint">For example</span>2020–22 BMW X7, 6-cylinder, Driving Assistance Professional, 2nd-row bench, any color but white.</p>
   </div>
   <div class="f-body">
-    <fieldset class="group"><legend>New or used</legend>${seg("condition", [["new", "New"], ["used", "Used or certified"], ["either", "Either"]])}</fieldset>
-    <div class="row2 group">
-      <div class="field"><label for="make">Make</label><select id="make" data-k="make"><option value="">Choose a make</option>${Object.keys(MAKES).map((m) => `<option ${m === F.make ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
-      <div class="field"><label for="model">Model</label><select id="model" data-k="model" ${F.make ? "" : "disabled"}><option value="">${F.make ? "Choose a model" : "Pick a make first"}</option>${models.map((m) => `<option ${m === F.model ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
-    </div>
-    <div class="row2 group">
-      <div class="field"><label for="trim">Trim or engine <small>optional</small></label><input id="trim" type="text" data-k="trim" value="${esc(F.trim)}" placeholder="e.g. xDrive40i, 6-cylinder" autocomplete="off"></div>
-      <div class="field"><label for="maxPrice">Max price <small>optional</small></label><input id="maxPrice" type="text" inputmode="numeric" data-k="maxPrice" value="${esc(F.maxPrice ? money(F.maxPrice) : "")}" placeholder="e.g. $45,000" autocomplete="off"></div>
-    </div>
-    ${used ? `<div class="row2 group">${yearSel("yearMin", "Model years from", "Any")}${yearSel("yearMax", "to", "Any")}</div>
-    <div class="field group" style="max-width:280px"><label for="maxMiles">Odometer</label><select id="maxMiles" data-k="maxMiles">${ODO.map(([v, l]) => `<option value="${v}" ${v === String(F.maxMiles) ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
-    ${used ? `<fieldset class="group"><legend>Used or certified</legend><div class="chips">
-      <button type="button" class="chip" data-act="cpo" aria-pressed="${F.cpo}">${F.cpo ? "✓ " : ""}Certified pre-owned only</button>
-      ${HISTORY.map((h) => `<button type="button" class="chip" data-tog="history" data-v="${h}" aria-pressed="${F.history.includes(h)}">${F.history.includes(h) ? "✓ " : ""}${h}</button>`).join("")}
-    </div></fieldset>` : ""}
-    <fieldset class="group"><legend>Must-haves</legend><div class="chips">
-      ${FEATURES.map((f) => `<button type="button" class="chip" data-tog="feats" data-v="${esc(f)}" aria-pressed="${F.feats.includes(f)}">${F.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
-    </div></fieldset>
-    <div class="field group"><label for="details">Anything else specific?</label>
-      <textarea id="details" data-k="details" rows="3" maxlength="1000" placeholder="Package names, seat layout, wheels, interior color… e.g. Driving Assistance Professional, 2nd-row bench, no captain's chairs">${esc(F.details)}</textarea></div>
-    <fieldset class="group"><legend>Colors · tap any you'd rule out</legend><div class="swatches">
+    <div class="f-col">
+      <fieldset class="group"><legend>New or used</legend>${seg("condition", [["new", "New"], ["used", "Used or certified"], ["either", "Either"]])}</fieldset>
+      <div class="row2 group">
+        <div class="field"><label for="make">Make</label><select id="make" data-k="make"><option value="">Choose a make</option>${Object.keys(MAKES).map((m) => `<option ${m === F.make ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+        <div class="field"><label for="model">Model</label><select id="model" data-k="model" ${F.make ? "" : "disabled"}><option value="">${F.make ? "Choose a model" : "Pick a make first"}</option>${models.map((m) => `<option ${m === F.model ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+      </div>
+      <div class="row2 group">
+        <div class="field"><label for="trim">Trim or engine <small>optional</small></label><input id="trim" type="text" data-k="trim" value="${esc(F.trim)}" placeholder="e.g. xDrive40i" autocomplete="off"></div>
+        <div class="field"><label for="maxPrice">Max price <small>optional</small></label><input id="maxPrice" type="text" inputmode="numeric" data-k="maxPrice" value="${esc(F.maxPrice ? money(F.maxPrice) : "")}" placeholder="e.g. $45,000" autocomplete="off"></div>
+      </div>
+      ${used ? `<div class="row3 group">${yearSel("yearMin", "Years from", "Any")}${yearSel("yearMax", "To", "Any")}
+        <div class="field"><label for="maxMiles">Odometer</label><select id="maxMiles" data-k="maxMiles">${ODO.map(([v, l]) => `<option value="${v}" ${v === String(F.maxMiles) ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+      <fieldset class="group"><legend>If it's used</legend><div class="chips">
+        <button type="button" class="chip" data-act="cpo" aria-pressed="${F.cpo}">${F.cpo ? "✓ " : ""}Certified only</button>
+        ${HISTORY.map((h) => `<button type="button" class="chip" data-tog="history" data-v="${h}" aria-pressed="${F.history.includes(h)}">${F.history.includes(h) ? "✓ " : ""}${h}</button>`).join("")}
+      </div></fieldset>` : ""}
+      <fieldset class="group"><legend>Colors · tap any you'd rule out</legend><div class="swatches">
       ${COLORS.map(([n, hex]) => `<button type="button" class="sw" data-tog="out" data-v="${n}" aria-pressed="${F.out.includes(n)}" aria-label="${F.out.includes(n) ? "Ruled out: " : "OK: "}${n}"><span class="c" style="background:${hex}"></span>${n}</button>`).join("")}
     </div></fieldset>
-    <div class="row2 group">
-      <div class="field"><label for="zip">Your ZIP code</label><input id="zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" data-k="zip" value="${esc(F.zip)}" placeholder="33141"></div>
-      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl">How far would you go?</legend>${seg("radius", RADII)}</fieldset>
     </div>
-    <div class="row2 group">
-      <div class="field"><label for="fname">First name</label><input id="fname" type="text" autocomplete="given-name" data-k="name" value="${esc(F.name)}"></div>
-      <div class="field"><label for="femail">Email for your matches</label><input id="femail" type="email" autocomplete="email" data-k="email" value="${esc(F.email)}"></div>
+    <div class="f-col">
+      <fieldset class="group"><legend>Must-haves</legend><div class="chips">
+      ${FEATURES.map((f) => `<button type="button" class="chip" data-tog="feats" data-v="${esc(f)}" aria-pressed="${F.feats.includes(f)}">${F.feats.includes(f) ? "✓ " : ""}${esc(f)}</button>`).join("")}
+    </div></fieldset>
+      <div class="field group"><label for="details">Anything else specific?</label>
+        <textarea id="details" data-k="details" rows="2" maxlength="1000" placeholder="Package names, seat layout, wheels, interior color…">${esc(F.details)}</textarea></div>
+      <div class="where group">
+        <div class="field"><label for="zip">Your ZIP</label><input id="zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" data-k="zip" value="${esc(F.zip)}" placeholder="33141"></div>
+        <fieldset><legend class="lbl">How far would you go?</legend>${seg("radius", RADII)}</fieldset>
+      </div>
+      <div class="row2 group">
+        <div class="field"><label for="fname">First name</label><input id="fname" type="text" autocomplete="given-name" data-k="name" value="${esc(F.name)}"></div>
+        <div class="field"><label for="femail">Email for matches</label><input id="femail" type="email" autocomplete="email" data-k="email" value="${esc(F.email)}"></div>
+      </div>
+      <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
+      <label class="check group"><input type="checkbox" data-k="wantsQuote" ${F.wantsQuote ? "checked" : ""}><span>Get each dealer's out-the-door price in writing, itemized.</span></label>
+      <p class="err" role="alert">${esc(err)}</p>
+      <button type="submit" class="btn" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Find my car"} <i class="arr" aria-hidden="true"></i></button>
+      <p class="faint small-note">We only email you about this search. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
     </div>
-    <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
-    <label class="check group"><input type="checkbox" data-k="wantsQuote" ${F.wantsQuote ? "checked" : ""}><span>Get each matching dealer's out-the-door price in writing: price, every fee and tax, itemized.</span></label>
-    <p class="err" role="alert">${esc(err)}</p>
-    <button type="submit" class="btn" ${busy ? "disabled" : ""}>${busy ? "Sending…" : "Find my car"} <i class="arr" aria-hidden="true"></i></button>
-    <p class="faint small-note" style="margin-top:12px">Free during the beta. We only email you about this search. <a class="link" href="/privacy.html">Privacy</a> · <a class="link" href="/terms.html">Terms</a></p>
   </div>`;
 }
 
@@ -86,24 +91,18 @@ function vSide() {
   if (F.sent) return `<div class="sent">
     <span class="mono" style="color:var(--signal)">Request received</span>
     <h2 class="h2">We're on it, ${esc(F.sent.name)}.</h2>
-    <p class="dim">Matches for the ${esc(F.sent.car)} land in <b>${esc(F.sent.email)}</b>, usually within a day. Each one comes with what we checked and how sure we are.</p>
+    <p class="dim">Matches for the ${esc(F.sent.car)} land in <b>${esc(F.sent.email)}</b>, usually within a few days. Each one comes with what we checked and how sure we are.</p>
     <ol class="how"><li><b>Search</b><span class="dim">Dealer listings nationwide, ${esc(F.sent.radius === "Anywhere" ? "anywhere in the US" : "within " + F.sent.radius + " miles")}.</span></li>
     <li><b>Verify</b><span class="dim">Factory options from listing data and window stickers; seats, wheels and colors checked in the photos.</span></li>
     <li><b>Shortlist</b><span class="dim">Confirmed matches first, then near misses, each with price, miles and distance.</span></li></ol>
     <button type="button" class="btn ghost" data-act="again">Search for another car</button></div>`;
-  return `<div class="r-empty"><div class="mono faint">Example search</div>
-    <p style="font-size:15px;line-height:1.5"><b>2020–22 BMW X7, 6-cylinder, Driving Assistance Professional, 2nd-row bench, any color but white.</b></p>
-    <ol class="how">
-      <li><b>413 listings read</b><span class="dim">Every 2020–22 X7 xDrive40i we could find for sale.</span></li>
-      <li><b>95 had the package</b><span class="dim">Non-white, Driving Assistance Professional, from each VIN's factory options.</span></li>
-      <li><b>8 confirmed in FL, NJ, NY</b><span class="dim">Bench seat checked in each car's own photos. One with captain's chairs ruled out.</span></li>
-    </ol></div>`;
+  return "";
 }
 
 function render() {
   $("#filters").innerHTML = F.sent ? "" : vForm();
   $("#filters").hidden = !!F.sent;
-  $("#results").innerHTML = vSide();
+  $("#results").innerHTML = vSide(); $("#results").hidden = !F.sent;
 }
 
 function check() {
