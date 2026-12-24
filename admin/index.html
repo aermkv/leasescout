@@ -67,7 +67,10 @@ const local = (d) => { if (!d) return ""; const x = new Date(d); return new Date
 const OSTAGES = ["planned", "contacted", "replied", "quoted", "negotiating", "final", "passed"];
 const LEASE_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["monthly", "Monthly"], ["das", "Due at signing"], ["term", "Term mo"], ["miles", "Miles/yr"], ["payments", "Pmts after signing"], ["mf", "MF or APR"], ["residual_pct", "Residual %"], ["acq_fee", "Acq fee"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["rebates", "Rebates"], ["base_mf", "Base MF"], ["tax_rate", "Tax % (if in monthly)"]];
 const BUY_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["rebates", "Rebates"], ["otd", "Out the door"], ["doc_fee", "Doc fee"], ["addons", "Add-ons $"], ["addon_names", "Add-on names"], ["tax_rate", "Tax %"], ["apr", "APR %"], ["term", "Term mo"], ["down", "Down"], ["trade_value", "Trade value"], ["preapproved_apr", "Pre-approved %"], ["monthly", "Quoted monthly"]];
-let key = sessionStorage.getItem("ls-admin") || "", data = null, tab = "quotes", msg = "", ops = null;
+const kept = { get: () => { try { return sessionStorage.getItem("ls-admin") || localStorage.getItem("ls-admin") || ""; } catch { return ""; } },
+  set: (k, stay) => { try { sessionStorage.setItem("ls-admin", k); stay ? localStorage.setItem("ls-admin", k) : localStorage.removeItem("ls-admin"); } catch {} },
+  clear: () => { try { sessionStorage.removeItem("ls-admin"); localStorage.removeItem("ls-admin"); } catch {} } };
+let key = kept.get(), data = null, tab = "quotes", msg = "", ops = null;
 const open = new Set();
 
 async function api(path, opts = {}) {
@@ -78,7 +81,7 @@ async function api(path, opts = {}) {
 }
 async function load() {
   try { data = await api("/api/admin/list"); msg = ""; ops = await api("/api/admin/ops-connect").catch(() => null); }
-  catch (e) { if (e.status === 401) { key = ""; sessionStorage.removeItem("ls-admin"); msg = "That key didn't work."; } else msg = "Couldn't load: " + e.message; }
+  catch (e) { if (e.status === 401) { key = ""; kept.clear(); msg = "That key doesn't match ADMIN_KEY in Vercel. Tick Show key to check what was typed or autofilled."; } else msg = "Couldn't load: " + e.message; }
   render();
 }
 const kv = (rows) => `<dl class="kv">${rows.filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) => `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("")}</dl>`;
@@ -189,7 +192,9 @@ function numbers() {
 }
 function render() {
   const app = $("#app");
-  if (!key) { app.innerHTML = `<form class="login"><h1 class="h2">Operator</h1><div class="field"><label for="k">Admin key</label><input id="k" type="password" autocomplete="current-password"></div><p class="err">${esc(msg)}</p><button class="btn">Open</button></form>`; return; }
+  if (!key) { app.innerHTML = `<form class="login"><h1 class="h2">Operator</h1><div class="field"><label for="k">Admin key</label><input id="k" type="password" autocomplete="current-password"></div>
+    <label class="check" style="font-size:14px;grid-template-columns:18px 1fr"><input type="checkbox" id="showk"><span>Show key</span></label>
+    <label class="check" style="font-size:14px;grid-template-columns:18px 1fr"><input type="checkbox" id="stay"><span>Stay signed in on this computer</span></label><p class="err">${esc(msg)}</p><button class="btn">Open</button></form>`; return; }
   if (!data) { app.innerHTML = `<p class="mono faint">${esc(msg || "Loading…")}</p>`; return; }
   const lists = { quotes: data.quotes, specs: data.specs, grades: data.grades || [] };
   const list = lists[tab] || [];
@@ -198,7 +203,7 @@ function render() {
     : `<p class="note" style="margin:0 0 18px"><span>Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</span></p>`;
   const t = (id, label, l) => `<button class="chip" data-tab="${id}" aria-pressed="${tab === id}">${label} · ${l.length}${fresh(l) ? ` (${fresh(l)} new)` : ""}</button>`;
   app.innerHTML = opsBar + `<div class="tabs">${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}<button class="chip" data-tab="numbers" aria-pressed="${tab === "numbers"}">Numbers</button>
-    <button class="chip" data-act="reload">Refresh</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page <i class="arr out" aria-hidden="true"></i></a></div>
+    <button class="chip" data-act="reload">Refresh</button><button class="chip" data-act="out">Sign out</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page <i class="arr out" aria-hidden="true"></i></a></div>
     ${tab === "numbers" ? numbers() : list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
 }
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
@@ -230,6 +235,7 @@ async function aiRead(f, payload) {
   } catch (err) { out.textContent = "Couldn't read: " + err.message; }
 }
 document.addEventListener("change", async (e) => {
+  if (e.target.id === "showk") { $("#k").type = e.target.checked ? "text" : "password"; return; }
   if (e.target.dataset.act === "mytest") { try { e.target.checked ? localStorage.setItem("specscout-test", "1") : localStorage.removeItem("specscout-test"); } catch {} return; }
   if (e.target.dataset.x !== "ofile" || !e.target.files[0]) return;
   const file = e.target.files[0], f = e.target.closest("[data-oform]");
@@ -237,12 +243,13 @@ document.addEventListener("change", async (e) => {
   const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(file); });
   aiRead(f, { file: { name: file.name, type: file.type, data } });
 });
-document.addEventListener("submit", (e) => { e.preventDefault(); key = $("#k").value.trim(); sessionStorage.setItem("ls-admin", key); data = null; render(); load(); });
+document.addEventListener("submit", (e) => { e.preventDefault(); key = $("#k").value.trim(); kept.set(key, $("#stay").checked); data = null; render(); load(); });
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button"); if (!t) return;
   const box = t.closest(".req");
   if (t.dataset.tab) { tab = t.dataset.tab; render(); }
   else if (t.dataset.act === "reload") { load(); }
+  else if (t.dataset.act === "out") { kept.clear(); key = ""; data = null; msg = ""; render(); }
   else if (t.dataset.act === "ops") { try { const j = await api("/api/admin/ops-connect", { method: "POST" }); location.href = j.url; } catch (err) { alert("Couldn't start: " + err.message); } }
   else if (t.dataset.act === "save") {
     const out = t.parentElement.querySelector(".saved");
