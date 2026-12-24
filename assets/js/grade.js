@@ -51,7 +51,7 @@ export function deriveOffer(o0) {
   }
   if (o.type !== "buy" && num(o.das) == null && num(o.down) > 0) {
     o.das = num(o.down); delete o.down;
-    notes.push(`The offer lists ${money(o.das)} cash down but no total due at signing, so we counted the cash down. Ask if anything else is due.`);
+    notes.push(`The offer lists ${money(o.das)} cash down but no total due at signing, so we counted the cash down. Ask whether the first payment or any fees are extra.`);
   }
   const cap = num(o.adj_cap), term = num(o.term), monthly = num(o.monthly);
   const res = num(o.residual_amt) ?? (msrp != null && num(o.residual_pct) != null ? msrp * num(o.residual_pct) / 100 : null);

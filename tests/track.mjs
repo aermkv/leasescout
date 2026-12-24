@@ -45,7 +45,14 @@ await post({ v, step: "nonsense" }); eq(calls.length, 0); await post({ v: "me@x.
 const id = "11111111-1111-1111-1111-111111111111"; reply = (o) => [200, o.method === "GET" ? [{ offer: { type: "lease", msrp: 50000, apr: 5, monthly: 500 }, corrections: { read: ["msrp"] } }] : []];
 await post({ read: id, token: "bad", fixes: { msrp: "1" } }); eq(calls.length, 0);
 await post({ read: id, token: sign("read:" + id), ok: true, fixes: { msrp: "51,000", mf: "5", das: "1000", car: "secret", evil: "x" } });
-{ const c = calls[1][2].corrections; delete c.at; eq(c, { read: ["msrp"], ok: true, fixes: { msrp: { from: 50000, to: 51000 } }, added: ["das"] }); }
+{ const c = calls[1][2].corrections; delete c.at; eq(c, { read: ["msrp"], ok: true, fixes: { msrp: { from: 50000, to: 51000 } }, added: ["das"], final: { msrp: 51000, das: 1000 }, car: false }); }
+reply = () => [200, [{ offer: { type: "lease", msrp: 50000 }, corrections: { ok: true } }]]; await post({ read: id, token: sign("read:" + id), fixes: { msrp: "1" } }); eq(calls.length, 1, "nothing changes after someone confirms");
+// Which version of an upload is used as a comparison
+const { settled, findComps } = await import("../api/_comps.js"), up = { type: "lease", msrp: 31000, monthly: 400, das: 336, term: 36, first_in_das: true };
+eq(settled({ offer: up }), up); eq(settled({ offer: up, is_test: true }), null); eq(settled({ offer: up, corrections: { final: { monthly: 1 } } }), null); eq(settled({ offer: up, corrections: { ok: true, car: true } }), null);
+eq(settled({ offer: up, corrections: { ok: true, final: { monthly: 337, first_in_das: false, das: null } } }), { type: "lease", msrp: 31000, monthly: 337, term: 36, first_in_das: false });
+reply = (o, u) => [200, String(u).includes("grade_requests") ? [{ id: "g", car: "2027 Honda HR-V Sport AWD", ip_hash: "h", created_at: new Date().toISOString(), offer: up, corrections: { ok: true, final: { monthly: 337 } } }] : []];
+eq((await findComps("2027 Honda HR-V EX-L", { msrp: 32000, term: 36 })).list.filter((c) => c.src === "graded").map((c) => c.monthly), [337], "the corrected payment is the one others see");
 reply = () => [500, {}]; eq(await post({ v, step: "start" }), 204, "a database error never reaches the visitor");
 // Before the SQL has been run, rows still save without the new columns
 reply = (o) => (o.body.includes("is_test") ? [400, { code: "PGRST204", message: "Could not find the 'is_test' column" }] : [200, [{ id: 1 }]]);

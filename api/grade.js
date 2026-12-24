@@ -55,7 +55,8 @@ Always answer by calling the record_offer tool exactly once, never with plain te
 - A window sticker (Monroney label) alone, with no dealer price or payment, is not an offer: is_offer false.
 - Dollar amounts as plain numbers (no $ or commas). Percentages as numbers (7.5 for 7.5%).
 - Dealer add-ons are things the dealer adds (coatings, etching, nitrogen, protection or appearance packages, theft devices), not factory options on the window sticker.
-- Notes: short, plain English, at most 5, only things that matter to the deal.`;
+- Notes: short, plain English, at most 5, only things that matter to the deal. Never include a person's or dealer's name, a VIN, a phone number or an address.
+- If there is cash down but no total due at signing, leave that out of the notes; the page already says so.`;
 
 const ipHash = (req) => crypto.createHash("sha256").update(String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() + (process.env.APP_SECRET || "")).digest("hex").slice(0, 24);
 
@@ -115,10 +116,10 @@ export default handle(async (req, res) => {
   const { offer, notes: derived } = deriveOffer(cleaned);
   const comps = await findComps(x.car || "", offer).catch(() => null);
   const grade = gradeOffer(offer, comps);
-  const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5)].map((n) => String(n).slice(0, 300)), grade, comps };
+  const result = { offer, car: x.car || "", dealer: x.dealer || "", notes: [...derived, ...(x.notes || []).slice(0, 5).filter((n) => !(derived.some((d) => /cash down/.test(d)) && /due at signing/i.test(n) && /\b(not|no|isn.t|only|missing|extra)\b/i.test(n)))].map((n) => String(n).slice(0, 300)), grade, comps };
   if (!admin) {
-    const [log] = await saveWith("grade_requests", "POST", { car: result.car.slice(0, 120), dealer: result.dealer.slice(0, 120), offer, grade, details: result.notes.join("\n"),
-      source: "ai-read", ip_hash: ip, notes: b.src ? "From: " + String(b.src).slice(0, 80) : null, file_name: f ? String(f.name || "").slice(0, 120) : "pasted text", user_agent: String(b.ua || "").slice(0, 300), status: "new" },
+    const [log] = await saveWith("grade_requests", "POST", { car: result.car.slice(0, 120), offer, grade, details: result.notes.join("\n"),
+      source: "ai-read", ip_hash: ip, notes: b.src ? "From: " + String(b.src).slice(0, 80) : null, user_agent: String(b.ua || "").slice(0, 300), status: "new" },
       { corrections: { read: Object.keys(cleaned).filter((k) => k !== "type") }, ...(b.test === true ? { is_test: true } : {}) }).catch(() => []);
     if (log && log.id) { result.id = log.id; result.token = sign("read:" + log.id); }   // lets this browser report corrections
   }

@@ -15,14 +15,16 @@ export default handle(async (req, res) => {
     if (b.read) {
       if (!/^[0-9a-f-]{36}$/.test(b.read) || !verify("read:" + b.read, b.token)) return done(res);
       const [row] = await db(`grade_requests?id=eq.${b.read}&select=offer,corrections`); if (!row) return done(res);
-      const was = row.offer || {}, now = cleanOffer({ type: was.type, ...b.fixes }), fixes = {}, added = [];
+      if (row.corrections && row.corrections.ok) return done(res);   // confirmed: later edits are someone trying out numbers
+      const was = row.offer || {}, now = cleanOffer({ type: was.type, ...b.fixes }), fixes = {}, added = [], final = {};
       for (const k of READ) {
         if (!b.fixes || !(k in b.fixes)) continue;
         const a = k === "mf" ? was.mf ?? was.apr : was[k], z = now[k];
         if (a === z) continue;
+        final[k] = z ?? null;
         if (a === undefined) { if (z !== undefined) added.push(k); } else fixes[k] = { from: a, to: z ?? null };
       }
-      await db(`grade_requests?id=eq.${b.read}`, { method: "PATCH", body: { corrections: { ...(row.corrections || {}), ok: b.ok === true, fixes, added, at: new Date().toISOString() } } });
+      await db(`grade_requests?id=eq.${b.read}`, { method: "PATCH", body: { corrections: { ...(row.corrections || {}), ok: b.ok === true, fixes, added, final, car: b.car === true, at: new Date().toISOString() } } });
     } else if (STEPS.includes(b.step) && /^[a-z0-9]{12,32}$/.test(b.v || "")) {
       await db("events?on_conflict=visit,step", { method: "POST", prefer: "resolution=ignore-duplicates,return=minimal",
         body: { visit: b.v, step: b.step, src: String(b.src || "direct").replace(/[^\w./-]/g, "").slice(0, 80) || "direct", is_test: b.test === true } });

@@ -64,16 +64,25 @@ const IDX = DATA.map((c) => ({ ...c, id: identify(`${c.year} ${c.make} ${c.trim}
 const ageDays = (c) => (Date.now() - Date.parse(c.date + (c.date.length === 7 ? "-28" : ""))) / 864e5;
 const STOP = new Set(["", "the", "awd", "fwd", "rwd", "2wd", "4wd", "sedan", "suv", "hybrid"]);
 
+// An upload's numbers as the person left them: null when they shouldn't be used as a comparison.
+// Confirmed fixes replace what the AI read. Changes nobody confirmed could be someone trying out numbers, so that upload stays out.
+export function settled(r) {
+  const c = r.corrections || {}, changed = Object.keys(c.final || {}).length > 0;
+  if (r.is_test === true || c.car || (changed && !c.ok)) return null;
+  const o = { ...(r.offer || {}), ...(c.final || {}) }; for (const k of Object.keys(o)) if (o[k] === null) delete o[k];
+  return o;
+}
 async function logged() {
   const since = new Date(Date.now() - 180 * 864e5).toISOString(), out = [];
   const opt = (p) => db(p).catch(() => []);
   const [offers, graded] = await Promise.all([
     opt(`offers?select=id,car,offer,created_at&offer=not.is.null&stage=in.(quoted,negotiating,final,passed)&created_at=gte.${since}&order=created_at.desc&limit=500`),
-    opt(`grade_requests?select=id,car,offer,ip_hash,created_at&source=eq.ai-read&created_at=gte.${since}&order=created_at.desc&limit=500`)
+    opt(`grade_requests?select=*&source=eq.ai-read&created_at=gte.${since}&order=created_at.desc&limit=500`)
   ]);
   const seen = new Set();
   for (const [rows, src] of [[offers, "dealer"], [graded, "graded"]]) for (const r of rows) {
-    const o = r.offer || {}, id = identify(r.car), msrp = num(o.msrp); if (!id || !msrp || o.type === "buy" && !num(o.selling)) continue;
+    const o = src === "graded" ? settled(r) : r.offer || {}; if (!o) continue;
+    const id = identify(r.car), msrp = num(o.msrp); if (!id || !msrp || o.type === "buy" && !num(o.selling)) continue;
     // One upload per person and model, so nobody can fill the pool with their own numbers.
     const dupe = src === "graded" ? `${r.ip_hash}|${id.make}|${id.family}|${id.power}` : r.id; if (seen.has(dupe)) continue; seen.add(dupe);
     const show = [id.year, id.make, id.family.replace(/\b[a-z]/g, (x) => x.toUpperCase())].filter(Boolean).join(" ");   // never other people's free text

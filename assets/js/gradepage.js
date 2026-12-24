@@ -73,7 +73,7 @@ function uploadHtml() {
       : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
     <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
-    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${ai.id ? `<div style="margin-top:12px">${ai.ok ? "Thanks, that helps us check how well it reads." : `<button type="button" class="btn ghost small" data-act="allok">The numbers are right now</button>`}</div>` : ""}</div>` : ""}
+    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${ai.id ? `<div style="margin-top:12px">${ai.ok ? "Thanks, saved. Anything you change from here is just for you." : `<button type="button" class="btn ghost small" data-act="allok">I've checked these numbers</button>`}</div>` : ""}</div>` : ""}
   </section>`;
 }
 function render() {
@@ -129,13 +129,15 @@ const ev = (s) => window.specscoutEvent?.(s);
 // Tells us which numbers the AI got wrong, so reading accuracy can be measured. Numbers only, never the car, dealer or names.
 let fixTimer = 0;
 function fixed(k) {
-  if (!ai || !ai.id || ["car", "dealer", "addon_names", "base_mf", "preapproved_apr"].includes(k)) return;
-  if (S[k] === ai.was[k]) delete ai.fixes[k]; else ai.fixes[k] = S[k];
+  if (!ai || !ai.id || ai.ok) return;
+  if (k === "car") ai.car = true;   // only that it changed, not what to
+  else if (["dealer", "addon_names", "base_mf", "preapproved_apr"].includes(k)) return;
+  else if (S[k] === ai.was[k]) delete ai.fixes[k]; else ai.fixes[k] = S[k];
   clearTimeout(fixTimer); fixTimer = setTimeout(sendFixes, 1500);
 }
 function sendFixes() {
   if (!ai || !ai.id) return;
-  fetch("/api/event", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ read: ai.id, token: ai.token, fixes: ai.fixes, ok: ai.ok }) }).catch(() => {});
+  fetch("/api/event", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ read: ai.id, token: ai.token, fixes: ai.fixes, ok: ai.ok, car: !!ai.car }) }).catch(() => {});
 }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 

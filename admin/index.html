@@ -156,7 +156,7 @@ function gradeCard(g) {
   return card("grade_requests", { ...g, name: g.name || (g.source === "ai-read" ? "Grader upload" : "(no name)") }, `${g.car || "offer"}${g.dealer ? " · " + g.dealer : ""} · ${gr.grade || "—"}`, `
     <div class="row">${badge(gr)}<b>${esc(gr.verdict || "Not graded")}</b><span class="faint">${gr.score != null ? gr.score + "/100" : ""}</span>
     ${g.file_path ? `<button class="btn ghost small" data-act="file" data-path="${esc(g.file_path)}">Open ${esc(g.file_name || "offer sheet")} <i class="arr out" aria-hidden="true"></i></button>` : ""}</div>
-    ${kv([["Email", g.email], ["Came from", String(g.notes || "").startsWith("From: ") ? g.notes.slice(6) : ""], ["Type", o.type], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
+    ${kv([["Email", g.email], ["Came from", String(g.notes || "").startsWith("From: ") ? g.notes.slice(6) : ""], ["Type", o.type], ["Corrected", g.corrections ? [...Object.entries(g.corrections.fixes || {}).map(([k, v]) => `${k} ${v.from} to ${v.to ?? "blank"}`), ...(g.corrections.added || []).map((k) => `${k} added${g.corrections.final ? ": " + g.corrections.final[k] : ""}`), g.corrections.car ? "car name" : ""].filter(Boolean) : ""], ["Checked by the person", g.corrections ? (g.corrections.ok ? "Yes" : "Not yet") : ""], ["AI notes", g.source === "ai-read" ? g.details : ""], ["Numbers", Object.entries(o).filter(([k]) => !["type", "first_in_das", "tax_in_monthly"].includes(k)).map(([k, v]) => k + " " + v).join(" · ")], ["Pasted", g.source === "ai-read" ? "" : g.details]])}
     ${(gr.findings || []).length ? `<ul class="findings" style="padding:0">${gr.findings.map(([lv, t]) => `<li class="${lv}"><i>${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>` : ""}
     ${g.file_name ? `<p class="faint" style="font-size:13px">Read from ${esc(g.file_name)} (file not kept)</p>` : ""}`);
 }
@@ -169,7 +169,7 @@ function card(table, r, title, details, extra = "") {
       <div class="row"><select data-f="status">${STATUS[table].map((s) => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
       <button class="btn ghost" data-act="save" style="min-height:40px">Save</button><span class="mono faint saved"></span></div>
       ${"is_test" in r ? `<div class="row" style="font-size:13px">${"minutes" in r ? `<label class="row" style="gap:8px">Your minutes so far <input type="text" inputmode="numeric" data-f="minutes" value="${r.minutes ?? ""}" style="width:80px;min-height:38px"></label><button class="link" data-act="plus15">+15</button>` : ""}
-        <label class="check" style="font-size:13px;grid-template-columns:18px 1fr"><input type="checkbox" data-f="is_test" ${isTest(r) ? "checked" : ""}><span>This is a test (leave it out of the numbers)</span></label></div>` : ""}
+        <label class="check" style="font-size:13px;grid-template-columns:18px 1fr"><input type="checkbox" data-f="is_test" ${isTest(r) ? "checked" : ""}><span>This is a test (leave it out of the numbers${table === "grade_requests" ? " and comparisons" : ""})</span></label></div>` : ""}
       <textarea data-f="notes" placeholder="Private notes: dealers contacted, quotes, next step">${esc(r.notes || "")}</textarea>${extra}</div></details>`;
 }
 const n1 = (x, u = "") => x == null ? "—" : (Math.abs(x) >= 10 ? Math.round(x) : Math.round(x * 10) / 10).toLocaleString("en-US") + u;
