@@ -264,7 +264,9 @@ export function gradeBuy(o, comps) {
 
 // comps: recent offers on the same model, from api/_comps.js (optional).
 export const gradeOffer = (o, comps) => {
-  const g = o && o.type === "buy" ? gradeBuy(o, comps) : gradeLease(o || {}, comps);
+  o = { ...(o || {}) };
+  for (const k of ["msrp", "selling", "otd", "term", "monthly"]) if (num(o[k]) != null && num(o[k]) <= 0) delete o[k]; // a zero here means "not given"
+  const g = o.type === "buy" ? gradeBuy(o, comps) : gradeLease(o, comps);
   if (g.kind === "lease" && comps && comps.list && comps.list.length) g.comps = comps.list;
   if (comps && comps.sales) g.sales = comps.sales;
   return g;
