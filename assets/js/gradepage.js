@@ -30,12 +30,13 @@ const MAIN = { lease: ["car", "msrp", "selling", "monthly", "das", "term", "mile
 let more = false, example = false, copied = "";
 const EXAMPLE = { type: "lease", car: "2027 BMW X5 xDrive40i", dealer: "", msrp: "71900", selling: "69400", monthly: "949", das: "2500", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000", mf: "0.0026", residual_pct: "57", acq_fee: "1295", doc_fee: "999", addons: "895", addon_names: "Ceramic coating" };
 function fieldsHtml(list, type) {
-  const main = list.filter(([k]) => MAIN[type].includes(k)), rest = list.filter(([k]) => !MAIN[type].includes(k)), filled = rest.filter(([k]) => S[k]).length;
+  const main = list.filter(([k]) => MAIN[type].includes(k)), rest = list.filter(([k]) => !MAIN[type].includes(k)), filled = rest.filter(([k]) => S[k]), empty = rest.filter(([k]) => !S[k]);
   return `<div class="fgrid group">${main.map(field).join("")}</div>
-    ${filled ? "" : `<button type="button" class="link" id="more" aria-expanded="${more}">${more ? "− Hide the extra details" : "+ Add fees, add-ons and other details"}</button>`}
-    ${more || filled ? `<div class="fgrid group">${rest.map(field).join("")}</div>` : ""}`;
+    ${filled.length ? `<div class="fgrid group">${filled.map(field).join("")}</div>` : ""}
+    ${!empty.length ? "" : `<button type="button" class="link" id="more" aria-expanded="${more}">${more ? "− Hide the extra details" : `+ Add ${filled.length ? "more" : "fees, add-ons and other"} details`}</button>`}
+    ${more && empty.length ? `<div class="fgrid group">${empty.map(field).join("")}</div>` : ""}`;
 }
-const field = ([k, label, hint, wide, type]) => `<div class="field${wide ? " wide" : ""}${ai && ai.keys.includes(k) ? " ai" : ""}"><label for="f-${k}">${label}${hint ? ` <small>${hint}</small>` : ""}</label>
+const field = ([k, label, hint, wide, type]) => `<div class="field${wide ? " wide" : ""}"><label for="f-${k}">${label}${hint ? ` <small>${hint}</small>` : ""}</label>
   <input id="f-${k}" type="text" ${type === "text" ? "" : 'inputmode="decimal"'} data-k="${k}" value="${esc(S[k] || "")}" autocomplete="off"></div>`;
 const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button type="button" class="chip mono" data-k="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${l}</button>`).join("")}</div>`;
 
@@ -63,33 +64,39 @@ function floatHtml() {
   const g = gradeOffer(offer(), market());
   return g.grade ? `<a class="gfloat" href="#result"><span class="gbadge g${g.grade}">${g.grade}</span><span>${esc(g.verdict)}</span><span class="mono">See why ↓</span></a>` : "";
 }
+const pasteHtml = () => `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
+      <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <i class="arr" aria-hidden="true"></i></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`;
 function uploadHtml() {
+  const pick = `<input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" hidden>`, bad = err ? `<p class="err" role="alert">${esc(err)}</p>` : "";
+  // Once an offer has been read, the form and the grade are what matters: the upload shrinks to one line.
+  if (ai) return `<section class="up read">${pick}
+    <div class="readbar" role="status">${reading ? `<span><span class="spin" aria-hidden="true"></span> Reading your offer…</span>` : `<span>Filled in from your upload. Check the numbers below.</span><button type="button" class="link say" id="drop">Upload another</button><button type="button" class="link say" id="pastetoggle">Paste one</button>`}</div>
+    ${paste ? pasteHtml() : ""}${bad}</section>`;
   return `<section class="up group">
     <button type="button" class="drop big" id="drop">${reading ? `<b><span class="spin" aria-hidden="true"></span> Reading your offer…</b><span>Usually 5–15 seconds.</span>`
-      : `<b>${ai ? "Read another offer" : "Upload the offer"}</b><span>A photo or screenshot of the worksheet, buyer's order or text, or a PDF. We read the numbers for you.</span>`}</button>
-    <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" hidden>
-    ${paste ? `<div class="field"><label for="paste">Paste the dealer's email or text</label><textarea id="paste" rows="5" style="min-height:120px;padding:12px" ${reading ? "disabled" : ""}></textarea></div>
-      <div class="row"><button type="button" class="btn" id="readtext" ${reading ? "disabled" : ""}>Read it <i class="arr" aria-hidden="true"></i></button><button type="button" class="link" id="pastetoggle">Cancel</button></div>`
-      : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
+      : `<b>Upload the offer</b><span>A photo or screenshot of the worksheet, buyer's order or text, or a PDF. We read the numbers for you.</span>`}</button>${pick}
+    ${paste ? pasteHtml() : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
     <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
-    ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
-    ${ai ? `<div class="note aiok"><b>✓ Filled in from ${esc(ai.from)}.</b> Check the highlighted numbers against the offer and fix anything that looks off.${ai.notes.length ? `<ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}${ai.id ? `<div style="margin-top:12px">${ai.ok ? "Thanks, saved. Anything you change from here is just for you." : `<button type="button" class="btn ghost small" data-act="allok">I've checked these numbers</button>`}</div>` : ""}</div>` : ""}
-  </section>`;
+    ${bad}</section>`;
 }
+// Under the form, after an upload: confirm the numbers, and the reader's notes for anyone who wants them.
+const afterHtml = () => !ai ? "" : `${ai.id ? `<div class="group">${ai.ok ? `<p class="dim" style="font-size:14px" role="status">Thanks, saved. Anything you change from here is just for you.</p>` : `<button type="button" class="btn ghost" style="justify-self:start" data-act="allok">I've checked these numbers</button>`}</div>` : ""}
+    ${ai.notes.length ? `<details class="rnotes group"><summary>Notes from reading your offer (${ai.notes.length})</summary><ul>${ai.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}`;
 function render() {
   const lease = S.type !== "buy";
   $("#app").innerHTML = `
-  <section class="hero"><div class="mono faint">Free deal grader · lease or buy · new or used</div>
-    <h1 class="h1">Grade your car offer.</h1>
-    <p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p></section>
+  <section class="hero${ai ? " brief" : ""}">${ai ? "" : `<div class="mono faint">Free deal grader · lease or buy · new or used</div>`}
+    <h1 class="h1">${ai ? "Your offer, graded." : "Grade your car offer."}</h1>
+    ${ai ? "" : `<p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p>`}</section>
   ${example ? `<p class="demo mono">Example offer with made-up numbers. <button type="button" class="link say" id="clear">Clear it and enter mine</button></p>` : ""}
-  <div class="gr"><div>
+  <div class="gr${ai ? " after-read" : ""}"><div>
     ${uploadHtml()}
-    <h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>
+    ${ai ? "" : `<h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>`}
     <div class="group">${chips("type", [["lease", "Lease"], ["buy", "Buy"]])}</div>
     ${fieldsHtml(lease ? LEASE : BUY, lease ? "lease" : "buy")}
-    ${lease ? `<div class="row2 group"><fieldset class="group" style="margin:0"><legend>Does due at signing include the first payment?</legend>${chips("first_in_das", [["yes", "Yes"], ["no", "No"]])}</fieldset>
+    ${lease ? `<div class="row2 group"><fieldset class="group" style="margin:0"><legend>Does due at signing include the first payment?</legend>${ai && ai.downOnly ? `<p class="hint">Your offer only lists cash down, so this one is worth asking the dealer.</p>` : ""}${chips("first_in_das", [["yes", "Yes"], ["no", "No"]])}</fieldset>
       <fieldset class="group" style="margin:0"><legend>Does the monthly include sales tax?</legend>${chips("tax_in_monthly", [["no", "No / not sure"], ["yes", "Yes"]])}${S.tax_in_monthly === "yes" ? field(["tax_rate", "Tax rate %", "e.g. 7"]) : ""}</fieldset></div>` : ""}
+    ${afterHtml()}
     <div class="row group"><button type="button" class="link" id="clear">Clear everything</button></div>
   </div><div id="result">${resultHtml()}</div></div>
   <aside class="note-us" style="margin-top:40px"><div class="mono">Want a better offer?</div><p>Send us the cars you're weighing. We get itemized quotes from dealers near you, or anywhere in the US, grade each one and push back on the markups. Free during the beta.</p><a class="btn" href="/start" style="justify-self:start">Get competing quotes <i class="arr" aria-hidden="true"></i></a></aside>
@@ -170,10 +177,10 @@ async function read(payload, from) {
     if (j.car) { S.car = j.car; keys.push("car"); }
     if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
     comps = j.comps || null;
-    example = false; ai = { from, notes: j.notes || [], keys, id: j.id, token: j.token, was: { ...S }, fixes: {}, ok: false }; ev("grade:read"); ev("grade:result"); paste = false; save();
+    example = false; ai = { from, notes: j.notes || [], keys, id: j.id, token: j.token, was: { ...S }, fixes: {}, ok: false, downOnly: (j.notes || []).some((n) => /cash down but no total/.test(n)) }; ev("grade:read"); ev("grade:result"); paste = false; save();
   } catch (x) { err = x.message; }
   reading = false; render(); if (!err) loadSales();
-  if (ai && !err) document.querySelector(".aiok")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (ai && !err) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 async function readFile(f0) {
   if (!f0) return;
@@ -188,7 +195,6 @@ document.addEventListener("input", (e) => {
   if (k === "mf" || k === "monthly") delete S.mf_derived;
   if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
   save(); fixed(k); if (!example && gradeOffer(offer(), null).grade) ev("grade:result");
-  e.target.closest(".field")?.classList.remove("ai");
   if (!["car", "dealer"].includes(k)) paint();
   loadComps();
 });

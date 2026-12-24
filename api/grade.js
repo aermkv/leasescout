@@ -14,6 +14,7 @@ const SCHEMA = {
   type: "object",
   properties: {
     is_offer: { type: "boolean", description: "False if this isn't a car lease or purchase offer/quote/worksheet at all." },
+    kind: { type: "string", enum: ["dealer_offer", "graded_already", "other"], description: "graded_already: a page or screenshot that scores, grades or reviews an offer (such as Spec Scout's own grade page), instead of what the dealer sent." },
     type: { type: "string", enum: ["lease", "buy"] },
     car: { type: ["string", "null"], description: "Year make model trim, e.g. '2027 BMW X5 xDrive40i'" },
     dealer: { type: ["string", "null"], description: "Dealership name, if shown" },
@@ -44,7 +45,7 @@ const SCHEMA = {
     trade_value: { ...N, description: "Trade-in allowance" },
     notes: { type: "array", items: { type: "string" }, description: "Up to 5 short, plain notes a buyer should know: fine print, conditional rebates, other payment options shown, numbers you were unsure of." }
   },
-  required: ["is_offer", "type", "notes"]
+  required: ["is_offer", "kind", "type", "notes"]
 };
 const PROMPT = `You read car dealer offers: lease worksheets, buyer's orders, quote emails, screenshots of texts.
 Always answer by calling the record_offer tool exactly once, never with plain text, even when this isn't an offer (is_offer false). Rules:
@@ -52,6 +53,7 @@ Always answer by calling the record_offer tool exactly once, never with plain te
 - Only use numbers that are actually shown. Never estimate or calculate missing ones; leave them null.
 - If several options are shown (a grid of terms or down payments), record the highlighted one, or else the lowest due at signing, and mention the others in notes. If both lease and purchase options appear, record the lease if it has a monthly payment.
 - "Savings", "adjustment" or "discount" lines are the dealer discount. If a line mixes dealer discount and rebates, say so in notes.
+- A screenshot of a tool or website that grades, scores or reviews an offer is not the offer: is_offer false, kind graded_already.
 - A window sticker (Monroney label) alone, with no dealer price or payment, is not an offer: is_offer false.
 - Dollar amounts as plain numbers (no $ or commas). Percentages as numbers (7.5 for 7.5%).
 - Dealer add-ons are things the dealer adds (coatings, etching, nitrogen, protection or appearance packages, theft devices), not factory options on the window sticker.
@@ -106,9 +108,10 @@ export default handle(async (req, res) => {
     return send(res, 502, { error: "Couldn't read that one. Try a clearer photo, or type the numbers in.", code: "no_tool_call" });
   }
   const x = out.input || {};
+  if (x.kind === "graded_already") return send(res, 422, { error: "That looks like a page that already grades an offer, not the offer itself. Upload what the dealer sent you." });
   if (!x.is_offer) return send(res, 422, { error: "That doesn't look like a dealer offer. A window sticker only shows the MSRP; we need the worksheet, buyer's order or the dealer's email with a price or payment." });
 
-  const raw = { ...x }; delete raw.is_offer; delete raw.notes; delete raw.car; delete raw.dealer;
+  const raw = { ...x }; delete raw.is_offer; delete raw.kind; delete raw.notes; delete raw.car; delete raw.dealer;
   for (const k of Object.keys(raw)) if (raw[k] === null) delete raw[k];
   if (raw.first_in_das === undefined) delete raw.first_in_das;
   const cleaned = cleanOffer(raw);
