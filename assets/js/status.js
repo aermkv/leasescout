@@ -1,4 +1,5 @@
 // The user's request page: /r/<id>.<token> (or /r/demo for an example).
+import { renderFinder, finderDemo } from "./shortlist.js";
 import { gradeOffer, compsHtml, rankValue, money, pct } from "./grade.js";
 
 const $ = (s) => document.querySelector(s);
@@ -43,11 +44,12 @@ function demo() {
 async function load() {
   const k = decodeURIComponent(location.pathname.replace(/^\/r\/?/, "").replace(/\/$/, "")) || new URLSearchParams(location.search).get("k") || "";
   if (!k || k === "demo") return render(demo());
+  if (k === "finder-demo") return renderFinder(finderDemo(), k);
   try {
     const r = await fetch("/api/status?k=" + encodeURIComponent(k));
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Couldn't load this request.");
-    render(j);
+    j.kind === "finder" ? renderFinder(j, k) : render(j);
   } catch (e) {
     $("#app").innerHTML = `<div class="hero"><h1 class="h1">Hmm.</h1><p class="lede">${esc(e.message)}</p><p class="dim">Still stuck? Email <a href="mailto:hello@specscout.io">hello@specscout.io</a>.</p></div>`;
   }

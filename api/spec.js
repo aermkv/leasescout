@@ -1,7 +1,7 @@
 // POST /api/spec — "find my exact car" request from the car finder (beta).
 // We search listings by hand/with AI and email matches; nothing automatic is sent to dealers.
 import { sendOps } from "./_mail.js";
-import { siteUrl, env } from "./_lib.js";
+import { siteUrl, env, viewUrl } from "./_lib.js";
 import { handle, send, readJson, saveWith, tooMany } from "./_lib.js";
 
 const str = (v, n = 120) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
@@ -33,7 +33,7 @@ export default handle(async (req, res) => {
     ops && sendOps({ to: ops, replyTo: row.email, subject: `New finder request: ${car} (${row.condition}, ${row.zip})`,
       text: `${row.name} <${row.email}>\n${car} · ${row.condition}${row.year_min || row.year_max ? " · " + (row.year_min || "any") + "–" + (row.year_max || "any") : ""}\nMust: ${row.must.join(", ") || "—"}\nDetails: ${row.details || "—"}\nOut-the-door prices: ${row.wants_quote ? "yes" : "no"}\n\nOpen: ${siteUrl()}/admin/` }),
     sendOps({ to: row.email, replyTo: ops || undefined, subject: `We're looking for your ${row.make} ${row.model} — Spec Scout`,
-      text: `Hi ${row.name.split(" ")[0]},\n\nWe're searching dealer listings for your ${car}${row.details ? " (" + row.details.slice(0, 140) + ")" : ""}.\n\nYou'll get a shortlist by email, usually within a few days: confirmed matches first, each with what we checked.${row.wants_quote ? " For the best matches, we'll also ask each dealer for the out-the-door price in writing, itemized." : ""}\n\nReply to this email to change anything.\n\nSpec Scout\n${siteUrl()}` })
+      text: `Hi ${row.name.split(" ")[0]},\n\nWe're searching dealer listings for your ${car}${row.details ? " (" + row.details.slice(0, 140) + ")" : ""}.\n\nYour list will be on your own page, usually within a few days: confirmed matches first, each with what we checked. We'll email you when it's ready.\n\n${r && r.id ? viewUrl(r.id) : siteUrl()}${row.wants_quote ? "\n\nFor the best matches, we'll also ask each dealer for the out-the-door price in writing, itemized." : ""}\n\nReply to this email to change anything.\n\nSpec Scout\n${siteUrl()}` })
   ]);
-  send(res, 200, { ok: true, id: r && r.id });
+  send(res, 200, { ok: true, id: r && r.id, view: r && r.id ? viewUrl(r.id) : "" });
 });

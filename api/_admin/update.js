@@ -1,4 +1,5 @@
 // POST /api/admin/update — operator changes a request's status or notes. Body: { table: "requests"|"spec_requests", id, status?, notes? }
+import { change } from "../_finder.js";
 import { handle, send, readJson, db, isAdmin } from "../_lib.js";
 
 const STATUS = {
@@ -17,6 +18,11 @@ export default handle(async (req, res) => {
   if (b.user_note !== undefined && b.table === "requests") patch.user_note = String(b.user_note).slice(0, 2000);
   if (b.is_test !== undefined) patch.is_test = b.is_test === true;
   if (b.minutes !== undefined && b.table !== "grade_requests") patch.minutes = b.minutes === "" || b.minutes === null ? null : Math.max(0, Math.min(100000, parseInt(b.minutes, 10) || 0));
+  if (b.table === "spec_requests" && (b.match || b.matches || b.match_delete || b.list_note !== undefined)) {
+    const [row] = await db(`spec_requests?id=eq.${b.id}&select=results`), c = change(row, b);
+    if (c.error) return send(res, 400, { error: c.error });
+    patch.results = c.results;
+  }
   if (!Object.keys(patch).length) return send(res, 400, { error: "Nothing to change" });
   const [row] = await db(`${b.table}?id=eq.${b.id}`, { method: "PATCH", body: patch, prefer: "return=representation" });
   send(res, 200, { ok: true, row });

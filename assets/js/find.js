@@ -91,10 +91,11 @@ function vSide() {
   if (F.sent) return `<div class="sent">
     <span class="mono" style="color:var(--signal)">Request received</span>
     <h2 class="h2">We're on it, ${esc(F.sent.name)}.</h2>
-    <p class="dim">Matches for the ${esc(F.sent.car)} land in <b>${esc(F.sent.email)}</b>, usually within a few days. Each one comes with what we checked and how sure we are.</p>
+    <p class="dim">Your ${esc(F.sent.car)} list gets its own page, usually within a few days. Each car comes with what we checked and how sure we are. We'll email <b>${esc(F.sent.email)}</b> when it's ready.</p>
     <ol class="how"><li><b>Search</b><span class="dim">Dealer listings nationwide, ${esc(F.sent.radius === "Anywhere" ? "anywhere in the US" : "within " + F.sent.radius + " miles")}.</span></li>
     <li><b>Verify</b><span class="dim">Factory options from listing data and window stickers; seats, wheels and colors checked in the photos.</span></li>
     <li><b>Shortlist</b><span class="dim">Confirmed matches first, then near misses, each with price, miles and distance.</span></li></ol>
+    ${F.sent.view ? `<a class="btn" href="${esc(F.sent.view)}">See your page <i class="arr" aria-hidden="true"></i></a>` : ""}
     <button type="button" class="btn ghost" data-act="again">Search for another car</button></div>`;
   return "";
 }
@@ -121,7 +122,7 @@ async function submit() {
       body: JSON.stringify({ ...F, sent: undefined, website: (document.querySelector(".hp") || {}).value || "", source: window.specscoutSource ? specscoutSource() : "", test: !!window.specscoutTest?.() }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "That didn't go through.");
-    F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id }; window.specscoutEvent?.("find:sent");
+    F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id, view: j.view || "" }; window.specscoutEvent?.("find:sent");
     save(); window.scrollTo({ top: 0 });
   } catch (e) { err = e.message + " Try again in a minute."; }
   busy = false; render();

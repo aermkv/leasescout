@@ -1,16 +1,31 @@
 // GET /api/status?k=<id>.<token> — what the user sees on their request page (/r/<id>.<token>).
-import { handle, send, db, viewToken } from "./_lib.js";
+// Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
+import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
+import { publicFinder, book } from "./_finder.js";
+import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
 
 const STAGES = ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"];
 export default handle(async (req, res) => {
-  if (req.method !== "GET") return send(res, 405, { error: "Use GET" });
-  const k = String(new URL(req.url, "http://x").searchParams.get("k") || "");
+  if (req.method !== "GET" && req.method !== "POST") return send(res, 405, { error: "Use GET or POST" });
+  const b = req.method === "POST" ? await readJson(req, 4096) : null;
+  const k = String(b ? b.k || "" : new URL(req.url, "http://x").searchParams.get("k") || "");
   const m = k.match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/);
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
+  if (b) {
+    const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`), r = book(s), i = r.list.findIndex((x) => x.id === b.match);
+    if (!s || !r.published_at || i < 0) return send(res, 404, { error: "That car isn't on the list any more." });
+    const pick = ["yes", "no"].includes(b.pick) ? b.pick : "", was = r.list[i].pick || "", told = r.list[i].told;
+    const list = r.list.map((x, j) => j === i ? { ...x, pick, told: told || pick === "yes" } : x);
+    if (pick !== was) await db(`spec_requests?id=eq.${m[1]}`, { method: "PATCH", body: { results: { ...r, list } } });
+    const ops = env("OPS_REPLY_TO", false), c = r.list[i];
+    if (pick === "yes" && !told && ops) await sendOps({ to: ops, replyTo: s.email, subject: `${s.name} is interested: ${c.car}`, text: `${s.name} <${s.email}>\n${c.car}${c.price ? " · $" + c.price.toLocaleString("en-US") : ""}\n${[c.dealer, c.city].filter(Boolean).join(", ")}\n${c.url}\n\nOut-the-door price wanted: ${s.wants_quote ? "yes" : "no"}\nOpen: ${siteUrl()}/admin/` });
+    return send(res, 200, { ok: true });
+  }
   const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note`);
+  if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) return send(res, 200, publicFinder(s)); }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note&order=created_at.asc`);
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));

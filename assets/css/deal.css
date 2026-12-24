@@ -150,3 +150,22 @@
 .gr .fgrid .field{align-content:start;grid-template-rows:1fr auto}
 .gr .fgrid .field label{align-self:end}
 .demo .link.say{font-size:14px;vertical-align:middle}
+
+/* Car finder list on the request page */
+@media (min-width:860px){.track.three{grid-template-columns:repeat(3,1fr)}}
+.page .chip{min-height:40px;padding:0 14px;border:1px solid var(--line2);background:transparent;color:var(--paper);cursor:pointer;font-size:14px;font-weight:500}
+.page .chip[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.sorts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
+.cars{display:grid;gap:12px}
+@media (min-width:900px){.cars{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.car{border:1px solid var(--line2);border-radius:var(--r);background:var(--raise);padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.car.gone,.car.passed{opacity:.55}
+.car-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.car h3{font-family:var(--display);font-stretch:75%;font-weight:800;font-size:24px;line-height:1}
+.car-h p,.car-d{font-size:14px;color:var(--dim)}.car-h p{margin-top:6px}
+.car-p{text-align:right;flex:none;max-width:45%;font-size:12px;color:var(--dim)}.car-p span{display:block}
+.car-p b{font-family:var(--display);font-stretch:80%;font-weight:800;font-size:26px;line-height:1;color:var(--paper)}
+.car-n{font-size:14px;border-left:2px solid var(--line2);padding-left:12px}
+.car .findings{padding:0}
+.car-a{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:auto;padding-top:4px}.car-a .link{margin-left:auto;font-size:14px}
+@media (max-width:599px){.car-h{flex-direction:column;gap:10px}.car .car-p{text-align:left;max-width:none}}
