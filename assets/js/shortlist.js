@@ -52,8 +52,8 @@ export function renderFinder(d, k) {
     ${r.must.length || r.details ? `<div><dt>Must have</dt><dd>${esc([...r.must, r.details].filter(Boolean).join(" · "))}</dd></div>` : ""}
     ${r.colors_out.length ? `<div><dt>Not</dt><dd>${esc(r.colors_out.join(", "))}</dd></div>` : ""}
     <div><dt>Area</dt><dd>${esc(r.zip)} · ${r.radius === "Anywhere" ? "anywhere in the US" : "within " + esc(r.radius) + " miles"}</dd></div></dl></section>
-  <footer class="foot"><p>Listings change quickly, so a car can sell before we update this page. Want to change something? Reply to our email or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>.</p>
-    <p><a class="link" href="/grade">Got a written offer on one of these? Grade it <i class="arr" aria-hidden="true"></i></a></p></footer>`;
+  <footer class="foot"><p>${ready ? "Listings change quickly, so a car can sell before we update this page. " : ""}Want to change something? Reply to our email or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>.</p>
+    ${ready ? `<p><a class="link" href="/grade">Got a written offer on one of these? Grade it <i class="arr" aria-hidden="true"></i></a></p>` : ""}</footer>`;
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-sort],[data-pick]"); if (!b || !D) return;

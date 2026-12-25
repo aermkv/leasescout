@@ -16,7 +16,7 @@
 .track li.cur b{color:var(--signal)}
 @media (min-width:860px){
   .track{grid-template-columns:repeat(5,1fr);border-top:0;gap:4px}
-  .track li{grid-template-columns:1fr;border-bottom:0;border-top:3px solid var(--line);padding:14px 14px 0 0;row-gap:6px}
+  .track li{align-content:start;grid-template-columns:1fr;border-bottom:0;border-top:3px solid var(--line);padding:14px 14px 0 0;row-gap:6px}
   .track .dot{display:none}
   .track li>span:last-child{grid-column:1}
   .track li.done{border-top-color:var(--paper)} .track li.cur{border-top-color:var(--signal)}
