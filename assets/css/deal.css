@@ -193,3 +193,4 @@
 .by{display:inline-block;margin-top:12px;font-size:13px;color:var(--dim);border:1px solid var(--line2);border-radius:var(--r-sm);padding:6px 10px;text-decoration:none}.by:hover{color:var(--paper)}
 @media (min-width:860px){.one{grid-template-columns:repeat(12,minmax(0,1fr));gap:40px 32px}.one-l{grid-column:span 7}.one-r{grid-column:span 5}.one>section{grid-column:span 4}}
 .by{justify-self:start}.one+.foot{margin-top:44px}.one h1{text-transform:none}
+.car-a .link+.link{margin-left:0}@media (max-width:599px){.car-a .link{margin-left:0;margin-right:12px}}

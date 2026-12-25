@@ -1,7 +1,7 @@
 // GET /api/status?k=<id>.<token> — what the user sees on their request page (/r/<id>.<token>).
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
-import { publicFinder, book, due, search, goneNow } from "./_finder.js";
+import { publicFinder, book, due, search, goneNow, readSome } from "./_finder.js";
 import { photos } from "./_listings.js";
 import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
@@ -24,6 +24,7 @@ export default handle(async (req, res) => {
       if (gone.length) out = await save((r) => ({ ...r, list: r.list.map((x) => gone.includes(x.id) ? { ...x, gone: true } : x) }));
       return send(res, 200, publicFinder(out));
     }
+    if (b.read) return send(res, 200, publicFinder(await readSome(s, save)));
     if (b.photos) {   // the full photo set, fetched the first time someone opens that car, then kept
       const c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin || !book(s).published_at) return send(res, 404, { error: "No photos for that car." });
       if (c.photos) return send(res, 200, { photos: c.photos });

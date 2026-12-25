@@ -24,7 +24,7 @@ const kindOf = (m) => m.used === undefined ? "" : m.cpo ? "Certified" : m.used ?
 const facts = (m) => esc([kindOf(m), m.color, m.miles != null ? num(m.miles) + " miles" : ""].filter(Boolean).join(" · "));
 const where = (m) => `${esc([m.dealer, m.city].filter(Boolean).join(", "))}${m.distance != null ? ` · about ${num(m.distance)} miles away` : ""}`;
 const pic = (u, alt, x = "") => `<img src="${esc(u)}" alt="${esc(alt)}" referrerpolicy="no-referrer" decoding="async" ${x}>`;
-const checks = (m) => m.checked.length || m.unsure.length ? `<ul class="findings">${m.checked.map((t) => `<li class="good"><i aria-hidden="true">✓</i><span>${esc(t)}</span></li>`).join("")}${m.unsure.map((t) => `<li class="warn"><i aria-hidden="true">?</i><span>Not confirmed yet: ${esc(t)}</span></li>`).join("")}</ul>` : "";
+const checks = (m) => m.checked.length || m.unsure.length || (m.missing || []).length ? `<ul class="findings">${m.checked.map((t) => `<li class="good"><i aria-hidden="true">✓</i><span>${esc(t)}</span></li>`).join("")}${(m.missing || []).map((t) => `<li class="bad"><i aria-hidden="true">✕</i><span>${esc(t)}</span></li>`).join("")}${m.unsure.map((t) => `<li class="warn"><i aria-hidden="true">?</i><span>Not confirmed yet: ${esc(t)}</span></li>`).join("")}</ul>` : "";
 const picks = (m) => ["yes", "no"].map((v) => `<button type="button" class="chip" data-pick="${v}" data-id="${esc(m.id)}" aria-pressed="${m.pick === v}">${v === "yes" ? (m.pick === "yes" ? "✓ " : "") + "Interested" : "Not for me"}</button>`).join("");
 const badge = () => D.list.some((m) => m.live) ? `<a class="by" href="https://auto.dev" target="_blank" rel="noopener">Powered by Auto.dev</a>` : "";
 
@@ -36,7 +36,7 @@ function card(m) {
     ${checks(small)}
     ${m.note ? `<p class="car-n">${esc(m.note)}</p>` : ""}
     ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}
-      ${page ? `<a class="link say" href="#${esc(m.id)}">Photos and specs <i class="arr" aria-hidden="true"></i></a>` : m.url ? `<a class="link say" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer nofollow">Dealer's listing <i class="arr out" aria-hidden="true"></i></a>` : ""}</div>`}</li>`;
+      ${page ? `<a class="link say" href="#${esc(m.id)}">Photos and specs <i class="arr" aria-hidden="true"></i></a>` : ""}${m.url ? `<a class="link say" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer nofollow">Dealer's listing <i class="arr out" aria-hidden="true"></i></a>` : ""}</div>`}</li>`;
 }
 // One car on its own page: photos, what the VIN says, history links and what we've checked.
 let shot = 0; const asked = new Set();
@@ -51,9 +51,9 @@ function carPage(m) {
     <div class="one-r"><div><h1 class="h2">${esc(m.car)}</h1><p class="dim">${facts(m)}</p></div><div class="car-p">${priceBox(m)}</div><p class="car-d">${where(m)}</p>
       ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}</div>`}<p class="err" role="alert">${esc(msg)}</p>
       ${m.note ? `<p class="car-n">${esc(m.note)}</p>` : ""}
-      ${m.url ? `<p>${out(m.url, "Dealer's listing")}</p>` : ""}</div>
+      ${m.url ? `<p>${out(m.url, "Dealer's listing")}</p>` : ""}${m.sticker ? `<p>${out(m.sticker, "Window sticker")}</p>` : ""}</div>
     <section><h2 class="h3">Your must-haves</h2>${checks(m) || `<p class="dim">You didn't list any.</p>`}</section>
-    <section><h2 class="h3">Specs</h2><dl class="spec"><div><dt>VIN</dt><dd class="vin">${esc(m.vin)}</dd></div>${Object.entries(m.specs || {}).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl><p class="faint sm">From the VIN and the dealer's listing. Options come from the window sticker or the dealer.</p></section>
+    <section><h2 class="h3">Specs</h2><dl class="spec"><div><dt>VIN</dt><dd class="vin">${esc(m.vin)}</dd></div>${Object.entries(m.specs || {}).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl><p class="faint sm">From the VIN and the dealer's listing.</p></section>
     ${m.used ? `<section><h2 class="h3">History</h2><ul class="hist">
       <li>${m.carfax ? out(m.carfax, "Carfax report") : `<b>Carfax report</b>`}<span>${m.carfax ? "Accidents, owners and service records, through the dealer's listing. Many include the original window sticker, which settles the options." : "Not linked on this listing. Tap Interested and we'll ask the dealer for it, with the service records."}</span></li>
       <li>${out("https://www.nhtsa.gov/recalls?vin=" + encodeURIComponent(m.vin), "Open recalls")}<span>Free government lookup.</span></li>
@@ -64,10 +64,16 @@ function carPage(m) {
 const here = () => D && D.list.find((m) => m.vin && m.id === location.hash.slice(1));
 const post = async (b) => { const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ k: key, ...b }) }); if (!r.ok) throw new Error(r.status); return r.json(); };
 // Opening the page starts the search when one is due; a second tab just waits for it.
-let looking = false, tries = 0;
+let looking = false, tries = 0, reading = 0;
+async function readAll() {   // then the dealers' own pages, a batch at a time, for the options a VIN can't show
+  if (D.demo || reading || !D.unread) return; reading = D.unread;
+  try { for (let i = 0; i < 6 && D.unread; i++) { const was = D.unread; D = await post({ read: true }); if (D.unread) renderFinder(D); if (D.unread >= was) break; } } catch {}
+  reading = 0; renderFinder(D);
+}
 async function look() {
   if (D.demo || looking) return;
-  if (D.due) { looking = true; renderFinder(D); try { D = await post({ run: true }); } catch { D.due = false; D.auto = { state: "failed", at: new Date().toISOString() }; } looking = false; renderFinder(D); }
+  if (D.due) { looking = true; renderFinder(D); try { D = await post({ run: true }); } catch { D.due = false; D.auto = { state: "failed", at: new Date().toISOString() }; } looking = false; renderFinder(D); readAll(); }
+  else if (D.unread) readAll();
   else if (D.auto && D.auto.state === "running" && tries++ < 12) setTimeout(async () => { try { D = await (await fetch("/api/status?k=" + encodeURIComponent(key))).json(); } catch {} renderFinder(D); look(); }, 5000);
 }
 export function renderFinder(d, k) {
@@ -75,7 +81,7 @@ export function renderFinder(d, k) {
   const busy = looking || (d.auto && d.auto.state === "running"), tried = d.auto && d.auto.state === "done", r = d.request, ready = !!d.published_at, live = d.list.filter((m) => !m.gone), name = `${r.make} ${r.model}`;
   const by = SORT[sort][1], list = by ? d.list.slice().sort((a, b) => (a.gone - b.gone) || by(a) - by(b)) : d.list;
   const yes = list.filter((m) => m.fit === "yes"), maybe = list.filter((m) => m.fit === "maybe"), near = list.filter((m) => m.fit === "near"), n = live.filter((m) => m.fit !== "near").length;
-  const head = !ready ? busy ? `Finding your ${name}.` : tried ? `No ${name} fits yet.` : `We're looking for your ${name}.` : live.length ? (n ? `${n} ${maybe.length && !yes.length ? "possible " : ""}match${n > 1 ? "es" : ""} for your ${name}.` : `${live.length} close match${live.length > 1 ? "es" : ""} for your ${name}.`) : `No ${name} matches yet.`;
+  const head = !ready ? busy ? `Finding your ${name}.` : tried ? `No ${name} fits yet.` : `We're looking for your ${name}.` : live.length ? (yes.some((m) => !m.gone) && maybe.length ? `${yes.filter((m) => !m.gone).length} with everything you asked for.` : n ? `${n} ${maybe.length && !yes.length ? "possible " : ""}match${n > 1 ? "es" : ""} for your ${name}.` : `${live.length} close match${live.length > 1 ? "es" : ""} for your ${name}.`) : `No ${name} matches yet.`;
   const step = ready ? 2 : r.searching || busy ? 1 : 0;
   document.querySelector("#who").textContent = d.demo ? "Example list" : `${r.name ? r.name + "'s" : "Your"} car search`;
   document.title = `${ready ? "Your list" : "Your search"} — Spec Scout`;
@@ -88,9 +94,10 @@ export function renderFinder(d, k) {
   ${d.note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(d.note)}</p></aside>` : ""}
   ${d.list.length > 2 ? `<div class="chips sorts" role="group" aria-label="Sort by">${Object.entries(SORT).map(([v, [l]]) => `<button type="button" class="chip" data-sort="${v}" aria-pressed="${sort === v}">${l}</button>`).join("")}</div>` : ""}
   ${busy ? `<div class="scan" role="status"><span class="mono">${ready ? "Checking for new listings" : "Searching"}</span><i></i></div>` : ""}
+  ${reading ? `<div class="scan" role="status"><span class="mono">Reading dealer pages for your must-haves · ${reading - d.unread} of ${reading}</span><i></i></div>` : ""}
   <p class="err" role="alert">${esc(msg)}</p>
-  ${sec("Confirmed matches", `Everything you asked for that we could check.${r.wants_quote ? " Tap Interested and we'll go after the out-the-door price in writing." : " Tap Interested and we'll follow up on it."}`, yes)}
-  ${sec("Possible matches", `Listed for sale now. The ones marked "not confirmed yet" need the window sticker, photos or the dealer. Tap Interested and we'll check${r.wants_quote ? " and ask for the out-the-door price in writing" : ""}.`, maybe)}
+  ${sec("Confirmed matches", `Your must-haves are confirmed${list.some((m) => m.live) ? ". For used cars, read the Carfax before you go further" : " where we could check them"}.${r.wants_quote ? " Tap Interested and we'll go after the out-the-door price in writing." : " Tap Interested and we'll follow up on it."}`, yes)}
+  ${sec("Possible matches", `Listed for sale now. The dealer's page doesn't settle every must-have on these. Tap Interested and we'll check${r.wants_quote ? " and ask for the out-the-door price in writing" : ""}.`, maybe)}
   ${sec("Near misses", "Close, with something you'd need to give up.", near)}
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div><dl class="ask">
     <div><dt>Car</dt><dd><b>${esc(wish(r))}</b>${[r.condition === "new" ? "New" : r.condition === "used" ? "Used or certified" : "New or used", r.max_price && "Up to " + money(r.max_price), r.max_miles && "Under " + num(r.max_miles) + " miles"].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>

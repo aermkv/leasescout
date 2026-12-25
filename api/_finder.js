@@ -2,11 +2,12 @@
 // Stored in spec_requests.results as { note, published_at, list: [match] }. Nothing shows until it's published.
 import crypto from "node:crypto";
 import { cost, findCars, stillListed, hasSource } from "./_listings.js";
+import { settle, unread, readPage } from "./_options.js";
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
 const int = (v, max = 1e7) => { const n = Math.round(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return n > 0 && n < max ? n : null; };
 const lines = (v, n = 12) => (Array.isArray(v) ? v : String(v || "").split(/[\n;]+/)).map((x) => str(x, 90)).filter(Boolean).slice(0, n);
 export const MAX = 40;
-const KEEP = ["vin", "carfax", "photo", "photos", "photoCount", "used", "cpo", "specs", "src", "seen"];   // from the listing source; the operator form never touches these
+const KEEP = ["vin", "carfax", "photo", "photos", "photoCount", "used", "cpo", "specs", "src", "seen", "page", "missing"];   // from the listing source; the operator form never touches these
 
 export function cleanMatch(b, old = {}) {
   const url = str(b.url, 600);
@@ -49,18 +50,24 @@ export async function search(row, save, now = () => new Date().toISOString()) {
   let found, auto;
   try { found = await findCars(row); auto = { at: now(), state: "done", read: found.read, found: found.list.length }; }
   catch (e) { return save((fresh) => ({ ...fresh, auto: { ...(fresh.auto || {}), at: now(), state: "failed", error: String(e.message).slice(0, 240) } })); }
-  return save((fresh) => merge(fresh, found.list, auto));
+  return save((fresh) => merge(fresh, found.list, auto, row));
 }
 // Fresh listings update price and miles, but never undo a person's pick or an operator's edit. Cars that dropped out stay only if someone cared about them.
-export function merge(r, found, auto) {
+export function merge(r, found, auto, row = {}) {
   const by = new Map(found.map((m) => [m.vin, m])), list = [];
   for (const m of r.list) {
     const f = m.vin && by.get(m.vin);
-    if (f) { by.delete(m.vin); list.push(m.edited ? { ...m, price: f.price || m.price, miles: f.miles || m.miles, gone: false, seen: auto.at } : { ...m, ...f, gone: false, seen: auto.at }); }
+    if (f) { by.delete(m.vin); list.push(m.edited ? { ...m, price: f.price || m.price, miles: f.miles || m.miles, gone: false, seen: auto.at } : settle({ ...m, ...f, gone: false, seen: auto.at }, row)); }
     else if (m.src !== "auto" || m.pick === "yes" || m.edited) list.push(m);
   }
   for (const f of by.values()) if (list.length < MAX) list.push({ id: crypto.randomBytes(6).toString("hex"), note: "", otd: null, gone: false, ...f, seen: auto.at });
   return { ...r, list, auto, ...(list.length ? { published_at: r.published_at || auto.at, updated_at: auto.at } : {}) };
+}
+// Reads the dealers' own pages for a batch of cars and folds in what they say. The page calls this until nothing is left.
+export async function readSome(row, save, n = 10) {
+  const list = unread(row, book(row).list).slice(0, n); if (!list.length) return row; const cache = new Map();
+  const got = new Map(await Promise.all(list.map(async (m) => [m.id, await readPage(m, row, cache)])));
+  return save((r) => ({ ...r, list: r.list.map((m) => got.has(m.id) && !m.edited && !m.page ? settle({ ...m, page: got.get(m.id) }, row) : m) }));
 }
 export async function goneNow(list) { const out = []; for (const m of list.filter((x) => x.vin && x.pick === "yes" && !x.gone).slice(0, 5)) if ((await stillListed(m.vin)) === false) out.push(m.id); return out; }
 
@@ -72,5 +79,5 @@ export function publicFinder(row) {
   return { kind: "finder",
     request: { name: String(row.name || "").split(" ")[0], created_at: row.created_at, make: p("make"), model: p("model"), trim: p("trim"), condition: p("condition"), year_min: p("year_min"), year_max: p("year_max"), max_price: p("max_price"), max_miles: p("max_miles"),
       must: row.must || [], colors_out: row.colors_out || [], details: p("details"), prefs: p("prefs"), zip: p("zip"), radius: p("radius"), wants_quote: !!row.wants_quote, searching: row.status !== "new", closed: row.status === "closed" },
-    note: live ? r.note || "" : "", published_at: live ? r.published_at : null, updated_at: live ? r.updated_at || r.published_at : null, due: due(row), auto: a.at ? { at: a.at, state: a.state, read: a.read || 0 } : null, source: hasSource(), list: live ? r.list.map(({ told, edited, src, ...m }) => ({ ...m, live: src === "auto" })).sort(order) : [] };
+    note: live ? r.note || "" : "", published_at: live ? r.published_at : null, updated_at: live ? r.updated_at || r.published_at : null, due: due(row), auto: a.at ? { at: a.at, state: a.state, read: a.read || 0 } : null, source: hasSource(), unread: live ? unread(row, r.list).length : 0, list: live ? r.list.map(({ told, edited, src, page, ...m }) => ({ ...m, live: src === "auto", read: page ? page.state === "read" : null, sticker: (page && page.sticker) || "" })).sort(order) : [] };
 }

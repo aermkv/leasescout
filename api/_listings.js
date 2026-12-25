@@ -1,5 +1,6 @@
 // Live dealer listings for the car finder. Source: Auto.dev (AUTODEV_API_KEY; the free plan needs the "Powered by Auto.dev" badge wherever
 // listings show). Each VIN is decoded with NHTSA's free vPIC service, which confirms drivetrain, rows and some safety equipment.
+import { wishes, scan, settle } from "./_options.js";
 const API = "https://api.auto.dev", VIN = /^[A-HJ-NPR-Z0-9]{17}$/;
 export const hasSource = () => !!String(process.env.AUTODEV_API_KEY || "").trim();
 async function call(path) {
@@ -71,12 +72,15 @@ export function shape(l, row, x, from) {
   const checked = [], unsure = [];
   for (const f of row.must || []) { const p = proof(f, x, v); p ? checked.push(`${f}, ${p}`) : unsure.push(f); }
   if (want.length) want.every((w) => all.includes(w)) ? checked.push(`${row.trim}, from the listing`) : unsure.push(row.trim);
-  if (row.details) unsure.push(String(row.details).slice(0, 90));
+  unsure.push(...wishes(row.details));
   if (!color && (row.colors_out || []).length) unsure.push("Color");
   if (used) for (const h of (row.prefs && row.prefs.history) || []) unsure.push(`${h} (see the Carfax)`.replace(r.carfaxUrl ? "" : " (see the Carfax)", ""));
   const d = from && Array.isArray(l.location) && l.location.length === 2 ? miles(from, l.location) : null;
-  return { vin, car: [v.year, v.make, v.model, trim].filter(Boolean).join(" ").slice(0, 120), price, miles: n(odo), color, dealer: String(r.dealer || "").slice(0, 120), city: [tidy(r.city), r.state].filter(Boolean).join(", ").slice(0, 80), distance: d,
-    url: web(r.vdp), carfax: web(r.carfaxUrl), photo: web(r.primaryImage, true), photoCount: n(r.photoCount) || 0, used, cpo: r.cpo === true, specs: s, checked, unsure, fit: unsure.length ? "maybe" : "yes", src: "auto" };
+  // The listing's own interior color sometimes names the material: "Cognac Vernasca Leather".
+  const inside = scan("", { ...row, year: v.year, details: "" }, known(v.interiorColor));
+  if (inside["Real leather"] && inside["Real leather"][0]) { unsure.splice(unsure.indexOf("Real leather"), 1); checked.push(`Real leather: ${known(v.interiorColor)}, from the listing`); }
+  return settle({ vin, car: [v.year, v.make, v.model, trim].filter(Boolean).join(" ").slice(0, 120), price, miles: n(odo), color, dealer: String(r.dealer || "").slice(0, 120), city: [tidy(r.city), r.state].filter(Boolean).join(", ").slice(0, 80), distance: d,
+    url: web(r.vdp), carfax: web(r.carfaxUrl), photo: web(r.primaryImage, true), photoCount: n(r.photoCount) || 0, used, cpo: r.cpo === true, specs: s, checked, unsure, src: "auto" }, row);
 }
 export async function findCars(row, max = 30) {
   const from = await home(row.zip), run = async (loose) => Promise.allSettled(queries(row, loose).map((p) => call("/listings?" + new URLSearchParams(p))));
