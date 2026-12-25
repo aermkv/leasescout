@@ -1,9 +1,10 @@
 // GET /api/status?k=<id>.<token> — what the user sees on their request page (/r/<id>.<token>).
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
-import { publicFinder, book, due, search, goneNow, readSome } from "./_finder.js";
+import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
 import { photos } from "./_listings.js";
 import { factory, settle } from "./_options.js";
+import { guides, learn } from "./_guide.js";
 import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
@@ -19,18 +20,26 @@ export default handle(async (req, res) => {
   if (b) {
     const load = async () => (await db(`spec_requests?id=eq.${m[1]}&select=*`))[0], s = await load(); if (!s) return send(res, 404, { error: "Not found" });
     const save = async (v) => { const results = typeof v === "function" ? v(book(await load())) : v; await db(`spec_requests?id=eq.${m[1]}`, { method: "PATCH", body: { results } }); return { ...s, results }; };
+    const page = async (row) => { const g = await guides(row); return publicFinder({ ...row, guides: g.have, learn: g.need, learning: g.busy }); };
+    const known = async (row) => ({ ...row, guides: (await guides(row)).have });
     if (b.run) {
-      if (!due(s)) return send(res, 200, publicFinder(s));
+      if (!due(s)) return send(res, 200, await page(s));
       let out = await search(s, save); const gone = book(out).auto.state === "done" ? await goneNow(book(out).list.filter((x) => !(new Date(x.seen || 0) >= new Date(book(out).auto.at)))) : [];
       if (gone.length) out = await save((r) => ({ ...r, list: r.list.map((x) => gone.includes(x.id) ? { ...x, gone: true } : x) }));
-      return send(res, 200, publicFinder(out));
+      const kn = await known(out); if (Object.keys(kn.guides).length) out = await save((r) => regrade(r, kn));
+      return send(res, 200, await page(out));
     }
-    if (b.read) return send(res, 200, publicFinder(await readSome(s, save)));
+    if (b.read) return send(res, 200, await page(await readSome(await known(s), save)));
+    if (b.build) return send(res, 200, await page(await buildSome(await known(s), save)));
+    if (b.learn) {   // research one model year nobody has asked about before, then apply it
+      const g = await guides(s), y = g.need[0]; if (y) await learn(s, y);
+      const fresh = await load(), kn = await known(fresh); return send(res, 200, await page(Object.keys(kn.guides).length ? await save((r) => regrade(r, kn)) : fresh));
+    }
     if (b.factory !== undefined) {   // a factory record they looked up by VIN; only what it says about their must-haves is kept
       const t = String(b.factory).slice(0, 36000), c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin) return send(res, 404, { error: "That car isn't on the list any more." });
       if (!t.toUpperCase().includes(c.vin.slice(-7))) return send(res, 422, { error: "That doesn't include this car's VIN. Copy the whole results page, from the VIN down." });
-      const fact = factory(t, { ...s, year: +(c.car.match(/^\d{4}/) || [0])[0] }); if (!Object.keys(fact).length) return send(res, 422, { error: "None of your must-haves are in that. The seats are on the Vehicle tab and everything else is on the Options tab, so paste both." });
-      return send(res, 200, publicFinder(await save((r) => ({ ...r, list: r.list.map((x) => x.id === c.id ? settle({ ...x, fact: { ...x.fact, ...fact } }, s) : x) }))));
+      const kn = await known(s), fact = factory(t, { ...kn, year: +(c.car.match(/^\d{4}/) || [0])[0] }); if (!Object.keys(fact).length) return send(res, 422, { error: "None of your must-haves are in that. The seats are on the Vehicle tab and everything else is on the Options tab, so paste both." });
+      return send(res, 200, await page(await save((r) => ({ ...r, list: r.list.map((x) => x.id === c.id ? settle({ ...x, fact: { ...x.fact, ...fact } }, kn) : x) }))));
     }
     if (b.photos) {   // the full photo set, fetched the first time someone opens that car, then kept
       const c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin || !book(s).published_at) return send(res, 404, { error: "No photos for that car." });
@@ -48,7 +57,7 @@ export default handle(async (req, res) => {
     return send(res, 200, { ok: true });
   }
   const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note`);
-  if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) return send(res, 200, publicFinder(s)); }
+  if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) { const g = await guides(s); return send(res, 200, publicFinder({ ...s, guides: g.have, learn: g.need, learning: g.busy })); } }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note&order=created_at.asc`);
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));

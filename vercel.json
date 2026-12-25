@@ -75,7 +75,7 @@
   ],
   "functions": {
     "api/status.js": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/admin/[action].js": {
       "maxDuration": 60

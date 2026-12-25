@@ -96,4 +96,11 @@ export async function photos(vin) {
   if (!VIN.test(vin)) return [];
   const j = await call("/photos/" + vin), a = (j.data && j.data.retail) || []; return a.map((u) => web(u, true)).filter(Boolean).slice(0, 40);
 }
+// The factory's own record for one VIN: options and interior. Paid (Auto.dev Growth, about $0.10 a car), so it's off unless AUTODEV_BUILD is "on".
+export const hasBuild = () => hasSource() && String(process.env.AUTODEV_BUILD || "").trim().toLowerCase() === "on";
+export async function buildText(vin) {
+  if (!VIN.test(vin)) return ""; const j = await call("/build/" + vin), b = j.build || (j.data && j.data.build) || j.data || {}, names = (o) => typeof o === "string" ? o : Object.keys(o || {}).join(" / ");
+  const opts = Array.isArray(b.options) ? b.options.map((o) => [o.code, o.name || o.description]) : Object.entries(b.options || {}); if (!opts.length && !b.interiorColor) return "";
+  return `Upholstery ${names(b.interiorColor)} ${b.interiorColorCode ? `(${b.interiorColorCode})` : ""} | ${opts.map(([c, n]) => `${c} ${n}`).join(" | ")}`.slice(0, 20000);
+}
 export async function stillListed(vin) { try { await call("/listings/" + vin); return true; } catch (e) { return e.code === 404 ? false : null; } }

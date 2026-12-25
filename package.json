@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "engines": { "node": "22.x" },
-  "scripts": { "dev": "vercel dev", "test": "node tests/grader.mjs && node tests/track.mjs && node tests/finder.mjs && node tests/listings.mjs && node tests/comps.mjs && node tests/site.mjs" }
+  "scripts": { "dev": "vercel dev", "test": "node tests/grader.mjs && node tests/track.mjs && node tests/finder.mjs && node tests/listings.mjs && node tests/guide.mjs && node tests/comps.mjs && node tests/site.mjs" }
 }

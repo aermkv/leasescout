@@ -52,6 +52,7 @@ Verification (removes the warning and the cap) needs a domain you own, verified 
 | `TOKEN_KEY` | 32 random bytes, base64: `openssl rand -base64 32` (losing it means users reconnect Gmail) |
 | `ADMIN_KEY` | another random string, for `/api/admin/send` |
 | `OPS_REPLY_TO` | the ops inbox from step 2 |
+| `AUTODEV_BUILD` | leave empty. Set to `on` only with an Auto.dev Growth plan: looks up the factory record (about $0.10 a car, at most 12 cars per request plus the ones marked Interested) |
 | `AUTODEV_API_KEY` | live dealer listings for the car finder. Free plan: 1,000 calls a month, about 2 to 4 per search and 1 per car opened. Without it, lists are added by hand in /admin |
 | `SEARCH_MAX_RADIUS` | optional: how far "outside your area" reaches. 100 on MarketCheck Free/Basic, 500 on Standard, 3000+ on Enterprise (nationwide) |
 

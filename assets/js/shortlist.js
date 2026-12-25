@@ -71,14 +71,28 @@ const post = async (b) => { const r = await fetch("/api/status", { method: "POST
 // Opening the page starts the search when one is due; a second tab just waits for it.
 let looking = false, tries = 0, reading = 0;
 async function readAll() {   // then the dealers' own pages, a batch at a time, for the options a VIN can't show
-  if (D.demo || reading || !D.unread) return; reading = D.unread;
+  if (D.demo || reading) return; if (!D.unread) return learnAll(); reading = D.unread;
   try { for (let i = 0; i < 6 && D.unread; i++) { const was = D.unread; D = await post({ read: true }); if (D.unread) renderFinder(D); if (D.unread >= was) break; } } catch {}
-  reading = 0; renderFinder(D);
+  reading = 0; renderFinder(D); learnAll();
+}
+let studying = 0;
+async function learnAll() {   // then how the carmaker packaged those model years; each one is researched once, for everyone
+  if (D.demo || studying || !((D.learn || []).length || D.build)) return;
+  for (let i = 0; i < 4 && D.learn.length; i++) { studying = D.learn[0]; const was = D.learn.length; renderFinder(D); try { D = await post({ learn: true }); } catch { break; } if (D.learn.length >= was) break; }
+  studying = 0;
+  try { for (let i = 0; i < 4 && D.build; i++) { const was = D.build; D = await post({ build: true }); renderFinder(D); if (D.build >= was) break; } } catch {}
+  renderFinder(D);
+}
+// What to look for: which packages carried their must-haves, under the carmaker's own names.
+function guideBox(d) {
+  const G = d.guides || []; if (!G.length) return ""; const site = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "source"; } };
+  const cite = (s) => (s || []).slice(0, 3).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer nofollow">${esc(site(u))}</a>`).join(", "), r = d.request;
+  return `<section class="sec"><div class="sec-h"><h2 class="h2">What to look for</h2><p class="dim">How ${esc(r.make)} sold your must-haves on the ${esc(r.model)}. Dealers often leave these names out or get them wrong.</p></div>${G.map((g) => `<div class="gd"><h3 class="h3">${g.year} ${esc(r.make)} ${esc(r.model)}</h3><dl>${g.items.map((i) => `<div><dt>${esc(i.feature)}</dt><dd>${i.ways.map((w) => `<p><b>${esc(w.name)}</b>${w.code ? ` <span class="mono">${esc(w.code)}</span>` : ""}${w.price ? ` · ${money(w.price)} new` : ""}${w.how === "standard" ? " · standard" : ""}${w.called && w.called !== w.name ? `<br>Look for "${esc(w.called)}"` : ""}<br><small>${w.sure ? "" : "One source only, so we don't rely on it: "}${cite(w.sources)}</small></p>`).join("")}</dd></div>`).join("")}${g.seats.length ? `<div><dt>Seat materials</dt><dd>${g.seats.map((s) => `<p><b>${esc(s.name)}</b> · ${s.leather ? "real leather" : "not leather"}</p>`).join("")}</dd></div>` : ""}</dl>${g.watch.length ? `<ul class="findings">${g.watch.map((w) => `<li class="warn"><i aria-hidden="true">!</i><span>${esc(w)}</span></li>`).join("")}</ul>` : ""}</div>`).join("")}</section>`;
 }
 async function look() {
   if (D.demo || looking) return;
   if (D.due) { looking = true; renderFinder(D); try { D = await post({ run: true }); } catch { D.due = false; D.auto = { state: "failed", at: new Date().toISOString() }; } looking = false; renderFinder(D); readAll(); }
-  else if (D.unread) readAll();
+  else if (D.unread || (D.learn || []).length || D.build) readAll();
   else if (D.auto && D.auto.state === "running" && tries++ < 12) setTimeout(async () => { try { D = await (await fetch("/api/status?k=" + encodeURIComponent(key))).json(); } catch {} renderFinder(D); look(); }, 5000);
 }
 export function renderFinder(d, k) {
@@ -99,11 +113,13 @@ export function renderFinder(d, k) {
   ${d.note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(d.note)}</p></aside>` : ""}
   ${d.list.length > 2 ? `<div class="chips sorts" role="group" aria-label="Sort by">${Object.entries(SORT).map(([v, [l]]) => `<button type="button" class="chip" data-sort="${v}" aria-pressed="${sort === v}">${l}</button>`).join("")}</div>` : ""}
   ${busy ? `<div class="scan" role="status"><span class="mono">${ready ? "Checking for new listings" : "Searching"}</span><i></i></div>` : ""}
+  ${studying ? `<div class="scan" role="status"><span class="mono">Researching ${studying} ${esc(name)} packages · first time, about two minutes</span><i></i></div>` : ""}
   ${reading ? `<div class="scan" role="status"><span class="mono">Reading dealer pages for your must-haves · ${reading - d.unread} of ${reading}</span><i></i></div>` : ""}
   <p class="err" role="alert">${esc(msg)}</p>
   ${sec("Confirmed matches", `Your must-haves are confirmed${list.some((m) => m.live) ? ". For used cars, read the Carfax before you go further" : " where we could check them"}.${r.wants_quote ? " Tap Interested and we'll go after the out-the-door price in writing." : " Tap Interested and we'll follow up on it."}`, yes)}
   ${sec("Possible matches", `Listed for sale now. The dealer's page doesn't settle every must-have on these. Tap Interested and we'll check${r.wants_quote ? " and ask for the out-the-door price in writing" : ""}.`, maybe)}
   ${sec("Near misses", "Close, with something you'd need to give up.", near)}
+  ${guideBox(d)}
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div><dl class="ask">
     <div><dt>Car</dt><dd><b>${esc(wish(r))}</b>${[r.condition === "new" ? "New" : r.condition === "used" ? "Used or certified" : "New or used", r.max_price && "Up to " + money(r.max_price), r.max_miles && "Under " + num(r.max_miles) + " miles"].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>
     ${r.must.length || r.details ? `<div><dt>Must have</dt><dd>${esc([...r.must, r.details].filter(Boolean).join(" · "))}</dd></div>` : ""}

@@ -2,6 +2,7 @@
 // and look for the names carmakers use ("Surround View", "Vernasca") and for packages known to include them.
 // Not mentioned never means "doesn't have it", and a dealer page saying SensaTec doesn't either: these pages often list the model's standard
 // equipment. 5UXCR4C00N9K70773 said SensaTec while BMW's record has code MCSW, Black Vernasca leather. So a page can confirm, never rule out.
+import { fromGuide, codesFor } from "./_guide.js";
 const UA = "SpecScout/1.0 (+https://specscout.io; reads a listing once for a shopper)", SKIP = /(^|\.)(carfax|carvana|autotrader|cargurus|cars|edmunds)\.com$/i;
 
 // Factory packages, by model and year. Sources: BMW NA X5 pricing guide MY2022; cars.com and dealer option sheets for 2021-22.
@@ -47,25 +48,26 @@ export function scan(text, row, interior = "") {
 // A factory record the shopper looked up by VIN and pasted in (bimmer.work and the like). Unlike a dealer page, this can rule a car out.
 // Upholstery codes from BMW's X5 guide: MC Vernasca, VA and ZA Extended Merino, K8 SensaTec. 5DL is Surround View.
 export function factory(text, row) {
-  const t = String(text || "").replace(/\s+/g, " "), out = {}, year = row.year, pack = PACKS.find((p) => p.make === row.make && p.model === row.model && year >= p.from && year <= p.to);
-  const code = (f) => { const c = pack && pack.codes[f]; return c && new RegExp(`\\b${c[0]}\\b`).test(t) ? `${c[1]} (${c[0]})` : ""; };
+  const t = String(text || "").replace(/\s+/g, " "), out = {}, year = row.year, guide = (row.guides || {})[year], pack = PACKS.find((p) => p.make === row.make && p.model === row.model && year >= p.from && year <= p.to);
+  const code = (f) => { const c = pack && pack.codes[f]; const w = [...(c ? [c] : []), ...codesFor(guide, f)].find(([k]) => new RegExp(`\\b${k}\\b`).test(t)); return w ? `${w[1]} (${w[0]})` : ""; };
   for (const f of row.must || []) {
     if (f === "Real leather") {
-      const real = t.match(/(?:leder |leather )?(?:vernasca|merino|dakota|nappa)(?: \w+)?(?: \([A-Z0-9]{4}\))?/i) || t.match(/\b(?:MC|VA|ZA)[A-Z]{2}\b/), fake = t.match(/upholstery\W+(?:\w+ ){0,2}(?:sensatec|sensafin)[^()|]{0,24}(?:\([A-Z0-9]{4}\))?/i) || t.match(/\bK8[A-Z]{2}\b/);
-      if (real) out[f] = [true, real[0].trim()]; else if (code(f)) out[f] = [true, code(f)]; else if (fake) out[f] = [false, fake[0].replace(/^upholstery\W+/i, "").trim()];
+      const real = t.match(/(?:leder |leather )?(?:vernasca|merino|dakota|nappa)(?: \w+)?(?: \([A-Z0-9]{4}\))?/i) || (row.make === "BMW" && t.match(/\b(?:MC|VA|ZA)[A-Z]{2}\b/)), fake = t.match(/upholstery\W+(?:\w+ ){0,2}(?:sensatec|sensafin|mb-?tex|artico|nuluxe|softex|startex|h-?tex|syntex|nordico|leatherette|cloth)[^()|]{0,24}(?:\([A-Z0-9]{4}\))?/i) || (row.make === "BMW" && t.match(/\bK8[A-Z]{2}\b/)), hide = !fake && t.match(/upholstery\W+(?:[\w-]+ ){0,4}leather\b(?!ette)/i);
+      if (real) out[f] = [true, real[0].trim()]; else if (code(f)) out[f] = [true, code(f)]; else if (hide) out[f] = [true, hide[0].replace(/^upholstery\W+/i, "").trim()]; else if (fake) out[f] = [false, fake[0].replace(/^upholstery\W+/i, "").trim()];
     } else { const n = (NAMES[f] && hits(NAMES[f], t)[0]) || (f === "360° camera" && /\bS?0?5DLA?\b/.test(t) && "Surround View (5DL)") || code(f) || (f === "Heated seats" && (t.match(/seat heating/i) || [])[0]) || (f === "Ventilated seats" && (t.match(/(?:active seat ventilation|seat ventilation|climate seats?)/i) || [])[0]); if (n) out[f] = [true, n]; }
   }
   const low = flat(t); for (const w of wishes(row.details)) if (flat(w).length > 3 && ` ${low} `.includes(` ${flat(w)} `)) out[w] = [true, ""];
   return out;
 }
+export const openMusts = (m, row) => m.unsure.map((x) => x.split(". The dealer's page says ")[0]).filter((u) => (row.must || []).includes(u));
 const DOUBT = ". The dealer's page says ";
 // Folds what the dealer's page and the factory record said into a match. Safe to run again after every new search.
 export function settle(m, row) {
-  const page = (m.page && m.page.found) || {}, fact = m.fact || {}, no = Object.keys(fact).filter((k) => !fact[k][0]), about = (t, k) => t === k || t.startsWith(k + ":") || t.startsWith(k + ","), unsure = [], soft = new Set((row.prefs && row.prefs.history) || []);
+  const page = (m.page && m.page.found) || {}, fact = m.fact || {}, no = Object.keys(fact).filter((k) => !fact[k][0]), known = fromGuide((row.guides || {})[+(String(m.car).match(/^\d{4}/) || [0])[0]], m), about = (t, k) => t === k || t.startsWith(k + ":") || t.startsWith(k + ","), unsure = [], soft = new Set((row.prefs && row.prefs.history) || []);
   const checked = m.checked.filter((t) => !no.some((k) => about(t, k))), missing = no.map((k) => `${k}: the factory record says ${fact[k][1]}`), say = (u, r, from) => checked.push(`${u}${r[1] && flat(r[1]) !== flat(u) ? ": " + r[1] : ""}, ${from}`);
   for (const x of m.unsure) {
     const u = x.split(DOUBT)[0], r = page[u]; if (no.includes(u)) continue;
-    if (fact[u]) say(u, fact[u], "from the factory record"); else if (r && r[0]) say(u, r, "on the dealer's page");
+    if (fact[u]) say(u, fact[u], "from the factory record"); else if (r && r[0]) say(u, r, "on the dealer's page"); else if (known.std[u]) checked.push(`${u}: ${known.std[u]}`); else if (known.pack[u]) say(u, [true, known.pack[u]], "on the dealer's page");
     else unsure.push(r ? `${u}${DOUBT}${r[1]}, but dealer pages often list the standard seats. Check the factory record` : u);
   }
   const open = unsure.filter((u) => !soft.has(u.replace(/ \(see the Carfax\)$/, "")));
@@ -93,7 +95,7 @@ export async function readPage(m, row, cache = new Map()) {
       const html = (await r.text()).slice(0, 3e6); if (!html.toUpperCase().includes(m.vin)) return end("other");
       const text = html.replace(/<(script|style|noscript|svg|nav|footer)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " | ").replace(/(\s*\|\s*)+/g, " | ");
       const sticker = (html.match(/href=["']([^"']*(?:monroney|window-?_?sticker)[^"']*)["']/i) || [])[1], s = sticker && safe(new URL(sticker.replace(/&amp;/g, "&"), x).href);
-      return end("read", { found: scan(text, { ...row, year: +(m.car.match(/^\d{4}/) || [0])[0] }, (m.specs || {})["Interior color"]), size: text.length, ...(s ? { sticker: s.href.slice(0, 800) } : {}) });
+      return end("read", { found: scan(text, { ...row, year: +(m.car.match(/^\d{4}/) || [0])[0] }, (m.specs || {})["Interior color"]), size: text.length, packs: [...new Set((text.replace(/&amp;/g, "&").match(/[A-Z0-9][\w&'\/.+ -]{2,50}? (?:Package|Pkg|Group)\b/g) || []).map((p) => p.replace(/\s+/g, " ").replace(/Pkg$/, "Package").trim()))].slice(0, 60), ...(s ? { sticker: s.href.slice(0, 800) } : {}) });
     }
     return end("none");
   } catch { return end("blocked"); }
