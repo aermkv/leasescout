@@ -1,6 +1,7 @@
 // Which options a car really has. Free VIN decoders stop at engine and trim, so we read the dealer's own page for that car, once,
 // and look for the names carmakers use ("Surround View", "Vernasca") and for packages known to include them.
-// Not mentioned never means "doesn't have it". Only a named synthetic counts against real leather.
+// Not mentioned never means "doesn't have it", and a dealer page saying SensaTec doesn't either: these pages often list the model's standard
+// equipment. 5UXCR4C00N9K70773 said SensaTec while BMW's record has code MCSW, Black Vernasca leather. So a page can confirm, never rule out.
 const UA = "SpecScout/1.0 (+https://specscout.io; reads a listing once for a shopper)", SKIP = /(^|\.)(carfax|carvana|autotrader|cargurus|cars|edmunds)\.com$/i;
 
 // Factory packages, by model and year. Sources: BMW NA X5 pricing guide MY2022; cars.com and dealer option sheets for 2021-22.
@@ -42,10 +43,29 @@ export function scan(text, row, interior = "") {
   for (const w of wishes(row.details)) if (!/^(no|not|without)\b/i.test(w) && flat(w).length > 3 && ` ${low} `.includes(` ${flat(w)} `)) out[w] = [true, ""];
   return out;
 }
-// Folds what the page said into a match. Safe to run again after every new search.
+// A factory record the shopper looked up by VIN and pasted in (bimmer.work and the like). Unlike a dealer page, this can rule a car out.
+// Upholstery codes from BMW's X5 guide: MC Vernasca, VA and ZA Extended Merino, K8 SensaTec. 5DL is Surround View.
+export function factory(text, row) {
+  const t = String(text || "").replace(/\s+/g, " "), out = {};
+  for (const f of row.must || []) {
+    if (f === "Real leather") {
+      const real = t.match(/(?:leder |leather )?(?:vernasca|merino|dakota|nappa)(?: \w+)?(?: \([A-Z0-9]{4}\))?/i) || t.match(/\b(?:MC|VA|ZA)[A-Z]{2}\b/), fake = t.match(/upholstery\W+(?:\w+ ){0,2}(?:sensatec|sensafin)[^()|]{0,24}(?:\([A-Z0-9]{4}\))?/i) || t.match(/\bK8[A-Z]{2}\b/);
+      if (real) out[f] = [true, real[0].trim()]; else if (fake) out[f] = [false, fake[0].replace(/^upholstery\W+/i, "").trim()];
+    } else { const n = (NAMES[f] && hits(NAMES[f], t)[0]) || (f === "360° camera" && /\bS?0?5DLA?\b/.test(t) && "Surround View (5DL)"); if (n) out[f] = [true, n]; }
+  }
+  const low = flat(t); for (const w of wishes(row.details)) if (flat(w).length > 3 && ` ${low} `.includes(` ${flat(w)} `)) out[w] = [true, ""];
+  return out;
+}
+const DOUBT = ". The dealer's page says ";
+// Folds what the dealer's page and the factory record said into a match. Safe to run again after every new search.
 export function settle(m, row) {
-  const found = (m.page && m.page.found) || {}, checked = m.checked.slice(), missing = [], unsure = [], soft = new Set((row.prefs && row.prefs.history) || []);
-  for (const u of m.unsure) { const r = found[u]; if (!r) unsure.push(u); else if (r[0]) checked.push(`${u}${r[1] && flat(r[1]) !== flat(u) ? ": " + r[1] : ""}, on the dealer's page`); else missing.push(`${u}: the dealer's page says ${r[1]}`); }
+  const page = (m.page && m.page.found) || {}, fact = m.fact || {}, no = Object.keys(fact).filter((k) => !fact[k][0]), about = (t, k) => t === k || t.startsWith(k + ":") || t.startsWith(k + ","), unsure = [], soft = new Set((row.prefs && row.prefs.history) || []);
+  const checked = m.checked.filter((t) => !no.some((k) => about(t, k))), missing = no.map((k) => `${k}: the factory record says ${fact[k][1]}`), say = (u, r, from) => checked.push(`${u}${r[1] && flat(r[1]) !== flat(u) ? ": " + r[1] : ""}, ${from}`);
+  for (const x of m.unsure) {
+    const u = x.split(DOUBT)[0], r = page[u]; if (no.includes(u)) continue;
+    if (fact[u]) say(u, fact[u], "from the factory record"); else if (r && r[0]) say(u, r, "on the dealer's page");
+    else unsure.push(r ? `${u}${DOUBT}${r[1]}, but dealer pages often list the standard seats. Check the factory record` : u);
+  }
   const open = unsure.filter((u) => !soft.has(u.replace(/ \(see the Carfax\)$/, "")));
   return { ...m, checked, unsure, missing, fit: missing.length ? "near" : open.length ? "maybe" : "yes" };
 }
@@ -76,4 +96,4 @@ export async function readPage(m, row, cache = new Map()) {
     return end("none");
   } catch { return end("blocked"); }
 }
-export const unread = (row, list) => (row.must || []).length || row.details ? list.filter((m) => m.vin && m.src === "auto" && !m.page && !m.edited && !m.gone && m.unsure.length) : [];
+export const unread = (row, list) => (row.must || []).length || row.details ? list.filter((m) => m.vin && m.src === "auto" && !m.edited && !m.gone && ((!m.page && m.unsure.length) || ((m.missing || []).length && !m.fact))) : [];

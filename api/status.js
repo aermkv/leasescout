@@ -3,6 +3,7 @@
 import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
 import { publicFinder, book, due, search, goneNow, readSome } from "./_finder.js";
 import { photos } from "./_listings.js";
+import { factory, settle } from "./_options.js";
 import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
@@ -10,7 +11,7 @@ import crypto from "node:crypto";
 const STAGES = ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"];
 export default handle(async (req, res) => {
   if (req.method !== "GET" && req.method !== "POST") return send(res, 405, { error: "Use GET or POST" });
-  const b = req.method === "POST" ? await readJson(req, 4096) : null;
+  const b = req.method === "POST" ? await readJson(req, 40000) : null;
   const k = String(b ? b.k || "" : new URL(req.url, "http://x").searchParams.get("k") || "");
   const m = k.match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/);
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
@@ -25,6 +26,12 @@ export default handle(async (req, res) => {
       return send(res, 200, publicFinder(out));
     }
     if (b.read) return send(res, 200, publicFinder(await readSome(s, save)));
+    if (b.factory !== undefined) {   // a factory record they looked up by VIN; only what it says about their must-haves is kept
+      const t = String(b.factory).slice(0, 36000), c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin) return send(res, 404, { error: "That car isn't on the list any more." });
+      if (!t.toUpperCase().includes(c.vin.slice(-7))) return send(res, 422, { error: "That doesn't include this car's VIN. Copy the whole results page, from the VIN down." });
+      const fact = factory(t, s); if (!Object.keys(fact).length) return send(res, 422, { error: "None of your must-haves are named in that. Copy the whole page, options list included." });
+      return send(res, 200, publicFinder(await save((r) => ({ ...r, list: r.list.map((x) => x.id === c.id ? settle({ ...x, fact: { ...x.fact, ...fact } }, s) : x) }))));
+    }
     if (b.photos) {   // the full photo set, fetched the first time someone opens that car, then kept
       const c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin || !book(s).published_at) return send(res, 404, { error: "No photos for that car." });
       if (c.photos) return send(res, 200, { photos: c.photos });

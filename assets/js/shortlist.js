@@ -38,6 +38,11 @@ function card(m) {
     ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}
       ${page ? `<a class="link say" href="#${esc(m.id)}">Photos and specs <i class="arr" aria-hidden="true"></i></a>` : ""}${m.url ? `<a class="link say" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer nofollow">Dealer's listing <i class="arr out" aria-hidden="true"></i></a>` : ""}</div>`}</li>`;
 }
+// BMW's own build record settles options for good. The free lookup is for people, not programs, so the shopper does that step.
+function factoryBox(m) {
+  if (!/^(BMW|Mini)$/i.test(D.request.make) || m.gone || D.demo || !m.unsure.some((u) => !/see the Carfax|^(Clean title|No accidents|One owner)/i.test(u))) return "";
+  return `<details class="fact" ${m.factErr ? "open" : ""}><summary>Settle it with BMW's factory record</summary><ol><li><button type="button" class="link say" data-copy="${esc(m.vin)}">Copy the VIN</button></li><li><a class="link say" href="https://bimmer.work/" target="_blank" rel="noopener noreferrer">Look it up on bimmer.work <i class="arr out" aria-hidden="true"></i></a><span>Free, no account.</span></li><li><label for="fact">Copy that whole page and paste it here</label><textarea id="fact" rows="4">${esc(m.factText || "")}</textarea></li></ol><p class="err" role="alert">${esc(m.factErr || "")}</p><button type="button" class="btn ghost" data-fact="${esc(m.id)}">Check it</button></details>`;
+}
 // One car on its own page: photos, what the VIN says, history links and what we've checked.
 let shot = 0; const asked = new Set();
 function carPage(m) {
@@ -52,7 +57,7 @@ function carPage(m) {
       ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}</div>`}<p class="err" role="alert">${esc(msg)}</p>
       ${m.note ? `<p class="car-n">${esc(m.note)}</p>` : ""}
       ${m.url ? `<p>${out(m.url, "Dealer's listing")}</p>` : ""}${m.sticker ? `<p>${out(m.sticker, "Window sticker")}</p>` : ""}</div>
-    <section><h2 class="h3">Your must-haves</h2>${checks(m) || `<p class="dim">You didn't list any.</p>`}</section>
+    <section><h2 class="h3">Your must-haves</h2>${checks(m) || `<p class="dim">You didn't list any.</p>`}${factoryBox(m)}</section>
     <section><h2 class="h3">Specs</h2><dl class="spec"><div><dt>VIN</dt><dd class="vin">${esc(m.vin)}</dd></div>${Object.entries(m.specs || {}).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl><p class="faint sm">From the VIN and the dealer's listing.</p></section>
     ${m.used ? `<section><h2 class="h3">History</h2><ul class="hist">
       <li>${m.carfax ? out(m.carfax, "Carfax report") : `<b>Carfax report</b>`}<span>${m.carfax ? "Accidents, owners and service records, through the dealer's listing. Many include the original window sticker, which settles the options." : "Not linked on this listing. Tap Interested and we'll ask the dealer for it, with the service records."}</span></li>
@@ -108,7 +113,13 @@ export function renderFinder(d, k) {
     ${ready ? `<p><a class="link" href="/grade">Got a written offer on one of these? Grade it <i class="arr" aria-hidden="true"></i></a></p>` : ""}${badge()}</footer>`;
 }
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-sort],[data-pick],[data-step],[data-shot]"); if (!b || !D) return;
+  const b = e.target.closest("[data-copy],[data-fact],[data-sort],[data-pick],[data-step],[data-shot]"); if (!b || !D) return;
+  if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "VIN copied"; } catch { b.textContent = b.dataset.copy; } return; }
+  if (b.dataset.fact) {
+    const m = here(), t = document.querySelector("#fact").value.trim(); if (!t) return document.querySelector("#fact").focus(); b.disabled = true; b.textContent = "Checking";
+    const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ k: key, match: m.id, factory: t.slice(0, 30000) }) }).catch(() => null), j = r ? await r.json().catch(() => ({})) : {};
+    if (r && r.ok) renderFinder(j); else { m.factText = t; m.factErr = j.error || "That didn't go through. Try again in a minute."; renderFinder(D); } return;
+  }
   if (b.dataset.step || b.dataset.shot) { const m = here(), n = (m.photos || []).length || 1; shot = b.dataset.shot ? +b.dataset.shot : (shot + +b.dataset.step + n) % n; const at = document.querySelector(".gal-t")?.scrollLeft || 0; carPage(m); const t = document.querySelector(".gal-t"); if (t) { t.scrollLeft = at; const c = t.children[shot]; if (c.offsetLeft < t.scrollLeft || c.offsetLeft + c.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = c.offsetLeft - t.clientWidth / 2; } document.querySelector(b.dataset.shot ? `[data-shot="${shot}"]` : `[data-step="${b.dataset.step}"]`)?.focus({ preventScroll: true }); return; }
   if (b.dataset.sort) { sort = b.dataset.sort; return renderFinder(D); }
   const m = D.list.find((x) => x.id === b.dataset.id), was = m.pick || ""; m.pick = was === b.dataset.pick ? "" : b.dataset.pick; msg = ""; renderFinder(D);

@@ -7,7 +7,7 @@ const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " 
 const int = (v, max = 1e7) => { const n = Math.round(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return n > 0 && n < max ? n : null; };
 const lines = (v, n = 12) => (Array.isArray(v) ? v : String(v || "").split(/[\n;]+/)).map((x) => str(x, 90)).filter(Boolean).slice(0, n);
 export const MAX = 40;
-const KEEP = ["vin", "carfax", "photo", "photos", "photoCount", "used", "cpo", "specs", "src", "seen", "page", "missing"];   // from the listing source; the operator form never touches these
+const KEEP = ["vin", "carfax", "photo", "photos", "photoCount", "used", "cpo", "specs", "src", "seen", "page", "missing", "fact"];   // from the listing source; the operator form never touches these
 
 export function cleanMatch(b, old = {}) {
   const url = str(b.url, 600);
@@ -67,7 +67,7 @@ export function merge(r, found, auto, row = {}) {
 export async function readSome(row, save, n = 10) {
   const list = unread(row, book(row).list).slice(0, n); if (!list.length) return row; const cache = new Map();
   const got = new Map(await Promise.all(list.map(async (m) => [m.id, await readPage(m, row, cache)])));
-  return save((r) => ({ ...r, list: r.list.map((m) => got.has(m.id) && !m.edited && !m.page ? settle({ ...m, page: got.get(m.id) }, row) : m) }));
+  return save((r) => ({ ...r, list: r.list.map((m) => got.has(m.id) && !m.edited && (!m.page || ((m.missing || []).length && !m.fact)) ? settle({ ...m, unsure: [...m.unsure, ...(m.missing || []).map((t) => t.split(":")[0])], page: got.get(m.id) }, row) : m) }));
 }
 export async function goneNow(list) { const out = []; for (const m of list.filter((x) => x.vin && x.pick === "yes" && !x.gone).slice(0, 5)) if ((await stillListed(m.vin)) === false) out.push(m.id); return out; }
 
@@ -79,5 +79,5 @@ export function publicFinder(row) {
   return { kind: "finder",
     request: { name: String(row.name || "").split(" ")[0], created_at: row.created_at, make: p("make"), model: p("model"), trim: p("trim"), condition: p("condition"), year_min: p("year_min"), year_max: p("year_max"), max_price: p("max_price"), max_miles: p("max_miles"),
       must: row.must || [], colors_out: row.colors_out || [], details: p("details"), prefs: p("prefs"), zip: p("zip"), radius: p("radius"), wants_quote: !!row.wants_quote, searching: row.status !== "new", closed: row.status === "closed" },
-    note: live ? r.note || "" : "", published_at: live ? r.published_at : null, updated_at: live ? r.updated_at || r.published_at : null, due: due(row), auto: a.at ? { at: a.at, state: a.state, read: a.read || 0 } : null, source: hasSource(), unread: live ? unread(row, r.list).length : 0, list: live ? r.list.map(({ told, edited, src, page, ...m }) => ({ ...m, live: src === "auto", read: page ? page.state === "read" : null, sticker: (page && page.sticker) || "" })).sort(order) : [] };
+    note: live ? r.note || "" : "", published_at: live ? r.published_at : null, updated_at: live ? r.updated_at || r.published_at : null, due: due(row), auto: a.at ? { at: a.at, state: a.state, read: a.read || 0 } : null, source: hasSource(), unread: live ? unread(row, r.list).length : 0, list: live ? r.list.map(({ told, edited, src, page, fact, ...m }) => ({ ...m, live: src === "auto", fact: !!fact, read: page ? page.state === "read" : null, sticker: (page && page.sticker) || "" })).sort(order) : [] };
 }
