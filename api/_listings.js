@@ -73,6 +73,7 @@ export function shape(l, row, x, from) {
   if (want.length) want.every((w) => all.includes(w)) ? checked.push(`${row.trim}, from the listing`) : unsure.push(row.trim);
   if (row.details) unsure.push(String(row.details).slice(0, 90));
   if (!color && (row.colors_out || []).length) unsure.push("Color");
+  if (used) for (const h of (row.prefs && row.prefs.history) || []) unsure.push(`${h} (see the Carfax)`.replace(r.carfaxUrl ? "" : " (see the Carfax)", ""));
   const d = from && Array.isArray(l.location) && l.location.length === 2 ? miles(from, l.location) : null;
   return { vin, car: [v.year, v.make, v.model, trim].filter(Boolean).join(" ").slice(0, 120), price, miles: n(odo), color, dealer: String(r.dealer || "").slice(0, 120), city: [tidy(r.city), r.state].filter(Boolean).join(", ").slice(0, 80), distance: d,
     url: web(r.vdp), carfax: web(r.carfaxUrl), photo: web(r.primaryImage, true), photoCount: n(r.photoCount) || 0, used, cpo: r.cpo === true, specs: s, checked, unsure, fit: unsure.length ? "maybe" : "yes", src: "auto" };

@@ -55,7 +55,7 @@ function carPage(m) {
     <section><h2 class="h3">Your must-haves</h2>${checks(m) || `<p class="dim">You didn't list any.</p>`}</section>
     <section><h2 class="h3">Specs</h2><dl class="spec"><div><dt>VIN</dt><dd class="vin">${esc(m.vin)}</dd></div>${Object.entries(m.specs || {}).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl><p class="faint sm">From the VIN and the dealer's listing. Options come from the window sticker or the dealer.</p></section>
     ${m.used ? `<section><h2 class="h3">History</h2><ul class="hist">
-      <li>${m.carfax ? out(m.carfax, "Carfax report") : `<b>Carfax report</b>`}<span>${m.carfax ? "Linked from the dealer's listing. Look for the service records, owners and accidents." : "Not linked on this listing. Tap Interested and we'll ask the dealer for it, with the service records."}</span></li>
+      <li>${m.carfax ? out(m.carfax, "Carfax report") : `<b>Carfax report</b>`}<span>${m.carfax ? "Accidents, owners and service records, through the dealer's listing. Many include the original window sticker, which settles the options." : "Not linked on this listing. Tap Interested and we'll ask the dealer for it, with the service records."}</span></li>
       <li>${out("https://www.nhtsa.gov/recalls?vin=" + encodeURIComponent(m.vin), "Open recalls")}<span>Free government lookup.</span></li>
       <li>${out("https://www.nicb.org/vincheck", "Theft and total-loss check")}<span>Free from the National Insurance Crime Bureau. Paste the VIN above.</span></li></ul></section>` : ""}
   </article><footer class="foot"><p>Listings change quickly. Confirm the price and options with the dealer before you pay anything.</p>${badge()}</footer>`;
