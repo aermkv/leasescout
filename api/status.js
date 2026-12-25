@@ -29,7 +29,7 @@ export default handle(async (req, res) => {
     if (b.factory !== undefined) {   // a factory record they looked up by VIN; only what it says about their must-haves is kept
       const t = String(b.factory).slice(0, 36000), c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin) return send(res, 404, { error: "That car isn't on the list any more." });
       if (!t.toUpperCase().includes(c.vin.slice(-7))) return send(res, 422, { error: "That doesn't include this car's VIN. Copy the whole results page, from the VIN down." });
-      const fact = factory(t, s); if (!Object.keys(fact).length) return send(res, 422, { error: "None of your must-haves are named in that. Copy the whole page, options list included." });
+      const fact = factory(t, { ...s, year: +(c.car.match(/^\d{4}/) || [0])[0] }); if (!Object.keys(fact).length) return send(res, 422, { error: "None of your must-haves are in that. The seats are on the Vehicle tab and everything else is on the Options tab, so paste both." });
       return send(res, 200, publicFinder(await save((r) => ({ ...r, list: r.list.map((x) => x.id === c.id ? settle({ ...x, fact: { ...x.fact, ...fact } }, s) : x) }))));
     }
     if (b.photos) {   // the full photo set, fetched the first time someone opens that car, then kept

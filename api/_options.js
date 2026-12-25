@@ -6,7 +6,8 @@ const UA = "SpecScout/1.0 (+https://specscout.io; reads a listing once for a sho
 
 // Factory packages, by model and year. Sources: BMW NA X5 pricing guide MY2022; cars.com and dealer option sheets for 2021-22.
 const PACKS = [
-  { make: "BMW", model: "X5", from: 2021, to: 2022, in: { "360° camera": ["Parking Assistance Package"], "Real leather": ["M Sport Package"], "Ventilated seats": ["Luxury Seating Package"], "Panoramic roof": ["Executive Package"], "Adaptive cruise": ["Driving Assistance Professional Package", "Driving Assistance Pro Package"] } }
+  { make: "BMW", model: "X5", from: 2021, to: 2022, in: { "360° camera": ["Parking Assistance Package"], "Real leather": ["M Sport Package"], "Ventilated seats": ["Luxury Seating Package"], "Panoramic roof": ["Executive Package"], "Adaptive cruise": ["Driving Assistance Professional Package", "Driving Assistance Pro Package"] },
+    codes: { "360° camera": ["ZPK", "Parking Assistance Package"], "Real leather": ["ZMP", "M Sport Package"] } }   // factory records list packages by code alone
 ];
 // Names that settle a feature on their own.
 const NAMES = {
@@ -46,12 +47,13 @@ export function scan(text, row, interior = "") {
 // A factory record the shopper looked up by VIN and pasted in (bimmer.work and the like). Unlike a dealer page, this can rule a car out.
 // Upholstery codes from BMW's X5 guide: MC Vernasca, VA and ZA Extended Merino, K8 SensaTec. 5DL is Surround View.
 export function factory(text, row) {
-  const t = String(text || "").replace(/\s+/g, " "), out = {};
+  const t = String(text || "").replace(/\s+/g, " "), out = {}, year = row.year, pack = PACKS.find((p) => p.make === row.make && p.model === row.model && year >= p.from && year <= p.to);
+  const code = (f) => { const c = pack && pack.codes[f]; return c && new RegExp(`\\b${c[0]}\\b`).test(t) ? `${c[1]} (${c[0]})` : ""; };
   for (const f of row.must || []) {
     if (f === "Real leather") {
       const real = t.match(/(?:leder |leather )?(?:vernasca|merino|dakota|nappa)(?: \w+)?(?: \([A-Z0-9]{4}\))?/i) || t.match(/\b(?:MC|VA|ZA)[A-Z]{2}\b/), fake = t.match(/upholstery\W+(?:\w+ ){0,2}(?:sensatec|sensafin)[^()|]{0,24}(?:\([A-Z0-9]{4}\))?/i) || t.match(/\bK8[A-Z]{2}\b/);
-      if (real) out[f] = [true, real[0].trim()]; else if (fake) out[f] = [false, fake[0].replace(/^upholstery\W+/i, "").trim()];
-    } else { const n = (NAMES[f] && hits(NAMES[f], t)[0]) || (f === "360° camera" && /\bS?0?5DLA?\b/.test(t) && "Surround View (5DL)"); if (n) out[f] = [true, n]; }
+      if (real) out[f] = [true, real[0].trim()]; else if (code(f)) out[f] = [true, code(f)]; else if (fake) out[f] = [false, fake[0].replace(/^upholstery\W+/i, "").trim()];
+    } else { const n = (NAMES[f] && hits(NAMES[f], t)[0]) || (f === "360° camera" && /\bS?0?5DLA?\b/.test(t) && "Surround View (5DL)") || code(f) || (f === "Heated seats" && (t.match(/seat heating/i) || [])[0]) || (f === "Ventilated seats" && (t.match(/(?:active seat ventilation|seat ventilation|climate seats?)/i) || [])[0]); if (n) out[f] = [true, n]; }
   }
   const low = flat(t); for (const w of wishes(row.details)) if (flat(w).length > 3 && ` ${low} `.includes(` ${flat(w)} `)) out[w] = [true, ""];
   return out;
