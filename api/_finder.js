@@ -1,7 +1,7 @@
 // Car finder lists: what the operator saves on a request, and what the person sees on their page.
 // Stored in spec_requests.results as { note, published_at, list: [match] }. Nothing shows until it's published.
 import crypto from "node:crypto";
-import { findCars, stillListed, hasSource } from "./_listings.js";
+import { cost, findCars, stillListed, hasSource } from "./_listings.js";
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
 const int = (v, max = 1e7) => { const n = Math.round(Number(String(v == null ? "" : v).replace(/[^\d.]/g, ""))); return n > 0 && n < max ? n : null; };
 const lines = (v, n = 12) => (Array.isArray(v) ? v : String(v || "").split(/[\n;]+/)).map((x) => str(x, 90)).filter(Boolean).slice(0, n);
@@ -68,7 +68,7 @@ export async function goneNow(list) { const out = []; for (const m of list.filte
 export function publicFinder(row) {
   const r = book(row), live = !!r.published_at;
   const FIT = ["yes", "maybe", "near"], a = r.auto || {};
-  const p = (k) => row[k] ?? null, order = (a, b) => (a.gone - b.gone) || (FIT.indexOf(a.fit) - FIT.indexOf(b.fit)) || ((a.otd || a.price || 1e9) - (b.otd || b.price || 1e9));
+  const p = (k) => row[k] ?? null, order = (a, b) => (a.gone - b.gone) || (FIT.indexOf(a.fit) - FIT.indexOf(b.fit)) || (b.checked.length - a.checked.length) || (cost(a) - cost(b));
   return { kind: "finder",
     request: { name: String(row.name || "").split(" ")[0], created_at: row.created_at, make: p("make"), model: p("model"), trim: p("trim"), condition: p("condition"), year_min: p("year_min"), year_max: p("year_max"), max_price: p("max_price"), max_miles: p("max_miles"),
       must: row.must || [], colors_out: row.colors_out || [], details: p("details"), prefs: p("prefs"), zip: p("zip"), radius: p("radius"), wants_quote: !!row.wants_quote, searching: row.status !== "new", closed: row.status === "closed" },
