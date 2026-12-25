@@ -1,5 +1,5 @@
 // POST /api/admin/update — operator changes a request's status or notes. Body: { table: "requests"|"spec_requests", id, status?, notes? }
-import { change } from "../_finder.js";
+import { change, search, book } from "../_finder.js";
 import { handle, send, readJson, db, isAdmin } from "../_lib.js";
 
 const STATUS = {
@@ -18,6 +18,11 @@ export default handle(async (req, res) => {
   if (b.user_note !== undefined && b.table === "requests") patch.user_note = String(b.user_note).slice(0, 2000);
   if (b.is_test !== undefined) patch.is_test = b.is_test === true;
   if (b.minutes !== undefined && b.table !== "grade_requests") patch.minutes = b.minutes === "" || b.minutes === null ? null : Math.max(0, Math.min(100000, parseInt(b.minutes, 10) || 0));
+  if (b.table === "spec_requests" && b.run) {
+    const at = `spec_requests?id=eq.${b.id}`, [row] = await db(at + "&select=*"); if (!row) return send(res, 404, { error: "Not found" });
+    const out = await search(row, async (v) => { const results = typeof v === "function" ? v(book((await db(at + "&select=results"))[0])) : v; const [r] = await db(at, { method: "PATCH", body: { results }, prefer: "return=representation" }); return r; });
+    return send(res, 200, { ok: true, row: out });
+  }
   if (b.table === "spec_requests" && (b.match || b.matches || b.match_delete || b.list_note !== undefined)) {
     const [row] = await db(`spec_requests?id=eq.${b.id}&select=results`), c = change(row, b);
     if (c.error) return send(res, 400, { error: c.error });

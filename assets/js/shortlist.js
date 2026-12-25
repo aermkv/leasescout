@@ -19,33 +19,78 @@ export function finderDemo() {
 }
 const wish = (r) => [r.year_min || r.year_max ? (r.year_min && r.year_max && r.year_min !== r.year_max ? `${r.year_min}–${r.year_max}` : r.year_min && r.year_max ? r.year_min : r.year_min ? `${r.year_min} or newer` : `${r.year_max} or older`) : "", r.make, r.model, r.trim].filter(Boolean).join(" ");
 
+const priceBox = (m) => m.otd ? `<b>${money(m.otd)}</b><span>out the door, in writing</span>${m.price ? `<span class="faint">listed at ${money(m.price)}</span>` : ""}` : m.price ? `<b>${money(m.price)}</b><span>listed price, before tax and fees</span>` : `<b>Ask</b><span>no price listed</span>`;
+const kindOf = (m) => m.used === undefined ? "" : m.cpo ? "Certified" : m.used ? "Used" : "New";
+const facts = (m) => esc([kindOf(m), m.color, m.miles != null ? num(m.miles) + " miles" : ""].filter(Boolean).join(" · "));
+const where = (m) => `${esc([m.dealer, m.city].filter(Boolean).join(", "))}${m.distance != null ? ` · about ${num(m.distance)} miles away` : ""}`;
+const pic = (u, alt, x = "") => `<img src="${esc(u)}" alt="${esc(alt)}" referrerpolicy="no-referrer" decoding="async" ${x}>`;
+const checks = (m) => m.checked.length || m.unsure.length ? `<ul class="findings">${m.checked.map((t) => `<li class="good"><i aria-hidden="true">✓</i><span>${esc(t)}</span></li>`).join("")}${m.unsure.map((t) => `<li class="warn"><i aria-hidden="true">?</i><span>Not confirmed yet: ${esc(t)}</span></li>`).join("")}</ul>` : "";
+const picks = (m) => ["yes", "no"].map((v) => `<button type="button" class="chip" data-pick="${v}" data-id="${esc(m.id)}" aria-pressed="${m.pick === v}">${v === "yes" ? (m.pick === "yes" ? "✓ " : "") + "Interested" : "Not for me"}</button>`).join("");
+const badge = () => D.list.some((m) => m.live) ? `<a class="by" href="https://auto.dev" target="_blank" rel="noopener">Powered by Auto.dev</a>` : "";
+
 function card(m) {
-  const price = m.otd ? `<b>${money(m.otd)}</b><span>out the door, in writing</span>${m.price ? `<span class="faint">listed at ${money(m.price)}</span>` : ""}` : m.price ? `<b>${money(m.price)}</b><span>listed price, before tax and fees</span>` : `<b>Ask</b><span>no price listed</span>`;
-  return `<li class="car${m.gone ? " gone" : ""}${m.pick === "no" ? " passed" : ""}"><div class="car-h"><div><h3>${esc(m.car)}</h3><p>${esc([m.color, m.miles != null ? num(m.miles) + " miles" : ""].filter(Boolean).join(" · "))}</p></div><div class="car-p">${price}</div></div>
-    <p class="car-d">${esc([m.dealer, m.city].filter(Boolean).join(", "))}${m.distance != null ? ` · about ${num(m.distance)} miles away` : ""}</p>
-    ${m.checked.length || m.unsure.length ? `<ul class="findings">${m.checked.map((t) => `<li class="good"><i aria-hidden="true">✓</i><span>${esc(t)}</span></li>`).join("")}${m.unsure.map((t) => `<li class="warn"><i aria-hidden="true">?</i><span>Not confirmed yet: ${esc(t)}</span></li>`).join("")}</ul>` : ""}
+  const page = !!m.vin, small = m.unsure.length > 2 ? { ...m, unsure: [m.unsure.join(" · ")] } : m;
+  return `<li class="car${m.gone ? " gone" : ""}${m.pick === "no" ? " passed" : ""}">${page ? `<a class="car-img" href="#${esc(m.id)}" tabindex="-1" aria-hidden="true">${m.photo ? pic(m.photo, "", 'loading="lazy"') : ""}<span>${m.photoCount ? `${m.photoCount} photo${m.photoCount > 1 ? "s" : ""}` : "No photos yet"}</span></a>` : ""}
+    <div class="car-h"><div><h3>${page ? `<a href="#${esc(m.id)}">${esc(m.car)}</a>` : esc(m.car)}</h3><p>${facts(m)}</p></div><div class="car-p">${priceBox(m)}</div></div>
+    <p class="car-d">${where(m)}</p>
+    ${checks(small)}
     ${m.note ? `<p class="car-n">${esc(m.note)}</p>` : ""}
-    ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a"><button type="button" class="chip" data-pick="yes" data-id="${esc(m.id)}" aria-pressed="${m.pick === "yes"}">${m.pick === "yes" ? "✓ " : ""}Interested</button><button type="button" class="chip" data-pick="no" data-id="${esc(m.id)}" aria-pressed="${m.pick === "no"}">Not for me</button>
-      ${m.url ? `<a class="link say" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer nofollow">Dealer's listing <i class="arr out" aria-hidden="true"></i></a>` : ""}</div>`}</li>`;
+    ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}
+      ${page ? `<a class="link say" href="#${esc(m.id)}">Photos and specs <i class="arr" aria-hidden="true"></i></a>` : m.url ? `<a class="link say" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer nofollow">Dealer's listing <i class="arr out" aria-hidden="true"></i></a>` : ""}</div>`}</li>`;
+}
+// One car on its own page: photos, what the VIN says, history links and what we've checked.
+let shot = 0; const asked = new Set();
+function carPage(m) {
+  const set = m.photos && m.photos.length ? m.photos : m.photo ? [m.photo] : []; shot = Math.min(shot, Math.max(0, set.length - 1));
+  const out = (u, t) => `<a class="link say" href="${esc(u)}" target="_blank" rel="noopener noreferrer nofollow">${t} <i class="arr out" aria-hidden="true"></i></a>`;
+  document.title = `${m.car} — Spec Scout`;
+  document.querySelector("#app").innerHTML = `<p class="backrow"><a class="link" href="#"><i class="arr rev" aria-hidden="true"></i> All cars</a></p>
+  <article class="one"><div class="one-l">
+      <div class="gal">${set.length ? `<div class="gal-m">${pic(set[shot], `${m.car}, photo ${shot + 1} of ${set.length}`, 'id="shot"')}${set.length > 1 ? `<button type="button" data-step="-1" aria-label="Previous photo"><i class="arr rev" aria-hidden="true"></i></button><button type="button" data-step="1" aria-label="Next photo"><i class="arr" aria-hidden="true"></i></button><span class="mono" aria-live="polite">${shot + 1} / ${set.length}</span>` : ""}</div>
+        ${set.length > 1 ? `<div class="gal-t">${set.map((u, i) => `<button type="button" data-shot="${i}" aria-label="Photo ${i + 1}" ${i === shot ? 'aria-current="true"' : ""}>${pic(u, "", 'loading="lazy"')}</button>`).join("")}</div>` : ""}` : `<div class="gal-m none"><p class="dim">The dealer hasn't posted photos yet.</p></div>`}</div></div>
+    <div class="one-r"><div><h1 class="h2">${esc(m.car)}</h1><p class="dim">${facts(m)}</p></div><div class="car-p">${priceBox(m)}</div><p class="car-d">${where(m)}</p>
+      ${m.gone ? `<p class="mono faint">Sold or no longer listed</p>` : `<div class="row car-a">${picks(m)}</div>`}<p class="err" role="alert">${esc(msg)}</p>
+      ${m.note ? `<p class="car-n">${esc(m.note)}</p>` : ""}
+      ${m.url ? `<p>${out(m.url, "Dealer's listing")}</p>` : ""}</div>
+    <section><h2 class="h3">Your must-haves</h2>${checks(m) || `<p class="dim">You didn't list any.</p>`}</section>
+    <section><h2 class="h3">Specs</h2><dl class="spec"><div><dt>VIN</dt><dd class="vin">${esc(m.vin)}</dd></div>${Object.entries(m.specs || {}).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl><p class="faint sm">From the VIN and the dealer's listing. Options come from the window sticker or the dealer.</p></section>
+    ${m.used ? `<section><h2 class="h3">History</h2><ul class="hist">
+      <li>${m.carfax ? out(m.carfax, "Carfax report") : `<b>Carfax report</b>`}<span>${m.carfax ? "Linked from the dealer's listing. Look for the service records, owners and accidents." : "Not linked on this listing. Tap Interested and we'll ask the dealer for it, with the service records."}</span></li>
+      <li>${out("https://www.nhtsa.gov/recalls?vin=" + encodeURIComponent(m.vin), "Open recalls")}<span>Free government lookup.</span></li>
+      <li>${out("https://www.nicb.org/vincheck", "Theft and total-loss check")}<span>Free from the National Insurance Crime Bureau. Paste the VIN above.</span></li></ul></section>` : ""}
+  </article><footer class="foot"><p>Listings change quickly. Confirm the price and options with the dealer before you pay anything.</p>${badge()}</footer>`;
+  if (!m.photos && m.photoCount !== 0 && !D.demo && !asked.has(m.id)) { asked.add(m.id); post({ photos: true, match: m.id }).then((j) => { m.photos = j.photos; if (here() === m) carPage(m); }).catch(() => {}); }
+}
+const here = () => D && D.list.find((m) => m.vin && m.id === location.hash.slice(1));
+const post = async (b) => { const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ k: key, ...b }) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+// Opening the page starts the search when one is due; a second tab just waits for it.
+let looking = false, tries = 0;
+async function look() {
+  if (D.demo || looking) return;
+  if (D.due) { looking = true; renderFinder(D); try { D = await post({ run: true }); } catch { D.due = false; D.auto = { state: "failed", at: new Date().toISOString() }; } looking = false; renderFinder(D); }
+  else if (D.auto && D.auto.state === "running" && tries++ < 12) setTimeout(async () => { try { D = await (await fetch("/api/status?k=" + encodeURIComponent(key))).json(); } catch {} renderFinder(D); look(); }, 5000);
 }
 export function renderFinder(d, k) {
-  D = d; key = k || key; const r = d.request, ready = !!d.published_at, live = d.list.filter((m) => !m.gone), name = `${r.make} ${r.model}`;
+  const first = !D; D = d; key = k || key; if (first) setTimeout(look); const one = here(); if (one) { document.querySelector("#who").textContent = "Car search"; return carPage(one); }
+  const busy = looking || (d.auto && d.auto.state === "running"), tried = d.auto && d.auto.state === "done", r = d.request, ready = !!d.published_at, live = d.list.filter((m) => !m.gone), name = `${r.make} ${r.model}`;
   const by = SORT[sort][1], list = by ? d.list.slice().sort((a, b) => (a.gone - b.gone) || by(a) - by(b)) : d.list;
-  const yes = list.filter((m) => m.fit !== "near"), near = list.filter((m) => m.fit === "near"), n = live.filter((m) => m.fit !== "near").length;
-  const head = !ready ? `We're looking for your ${name}.` : live.length ? (n ? `${n} match${n > 1 ? "es" : ""} for your ${name}.` : `${live.length} close match${live.length > 1 ? "es" : ""} for your ${name}.`) : `No ${name} matches yet.`;
-  const step = ready ? 2 : r.searching ? 1 : 0;
+  const yes = list.filter((m) => m.fit === "yes"), maybe = list.filter((m) => m.fit === "maybe"), near = list.filter((m) => m.fit === "near"), n = live.filter((m) => m.fit !== "near").length;
+  const head = !ready ? busy ? `Finding your ${name}.` : tried ? `No ${name} fits yet.` : `We're looking for your ${name}.` : live.length ? (n ? `${n} ${maybe.length && !yes.length ? "possible " : ""}match${n > 1 ? "es" : ""} for your ${name}.` : `${live.length} close match${live.length > 1 ? "es" : ""} for your ${name}.`) : `No ${name} matches yet.`;
+  const step = ready ? 2 : r.searching || busy ? 1 : 0;
   document.querySelector("#who").textContent = d.demo ? "Example list" : `${r.name ? r.name + "'s" : "Your"} car search`;
   document.title = `${ready ? "Your list" : "Your search"} — Spec Scout`;
   const sec = (t, sub, l) => l.length ? `<section class="sec"><div class="sec-h"><h2 class="h2">${t}</h2><p class="dim">${sub}</p></div><ul class="cars">${l.map(card).join("")}</ul></section>` : "";
   document.querySelector("#app").innerHTML = `
   ${d.demo ? `<p class="demo mono">Example page with made-up dealers and prices. Yours looks like this once we have a list.</p>` : ""}
   <section class="hero"><div class="mono faint">Car finder · ${ready ? "updated " + day(d.updated_at) : "since " + day(r.created_at)}</div><h1 class="h1">${esc(head)}</h1>
-    ${ready ? "" : `<p class="lede">Your list will appear on this page, usually within a few days. We'll email you when it's ready.</p>`}</section>
+    ${ready ? "" : `<p class="lede">${busy ? "Reading dealer listings and decoding each VIN. This takes under a minute, so keep this page open." : tried ? `We read ${d.auto.read} listings and none fit everything you ruled in and out. We'll look again every day you open this page. A wider area, price or year range would help most.` : d.auto && d.auto.state === "failed" ? "The listing search didn't answer. Reload in a few minutes and it runs again." : "Your list will appear on this page. We'll email you when it's ready."}</p>`}</section>
   ${ready ? "" : `<ol class="track three" aria-label="Progress">${[["Received", "We have your request."], ["Searching", "Reading listings and checking options, photos and window stickers."], ["Your list", "Confirmed matches first, then near misses."]].map(([t, s], i) => `<li class="${i < step ? "done" : i === step ? "cur" : ""}"${i === step ? ' aria-current="step"' : ""}><span class="dot" aria-hidden="true"></span><b>${t}</b><span>${s}</span></li>`).join("")}</ol>`}
   ${d.note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(d.note)}</p></aside>` : ""}
   ${d.list.length > 2 ? `<div class="chips sorts" role="group" aria-label="Sort by">${Object.entries(SORT).map(([v, [l]]) => `<button type="button" class="chip" data-sort="${v}" aria-pressed="${sort === v}">${l}</button>`).join("")}</div>` : ""}
+  ${busy ? `<div class="scan" role="status"><span class="mono">${ready ? "Checking for new listings" : "Searching"}</span><i></i></div>` : ""}
   <p class="err" role="alert">${esc(msg)}</p>
   ${sec("Confirmed matches", `Everything you asked for that we could check.${r.wants_quote ? " Tap Interested and we'll go after the out-the-door price in writing." : " Tap Interested and we'll follow up on it."}`, yes)}
+  ${sec("Possible matches", `Listed for sale now. The ones marked "not confirmed yet" need the window sticker, photos or the dealer. Tap Interested and we'll check${r.wants_quote ? " and ask for the out-the-door price in writing" : ""}.`, maybe)}
   ${sec("Near misses", "Close, with something you'd need to give up.", near)}
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div><dl class="ask">
     <div><dt>Car</dt><dd><b>${esc(wish(r))}</b>${[r.condition === "new" ? "New" : r.condition === "used" ? "Used or certified" : "New or used", r.max_price && "Up to " + money(r.max_price), r.max_miles && "Under " + num(r.max_miles) + " miles"].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>
@@ -53,14 +98,20 @@ export function renderFinder(d, k) {
     ${r.colors_out.length ? `<div><dt>Not</dt><dd>${esc(r.colors_out.join(", "))}</dd></div>` : ""}
     <div><dt>Area</dt><dd>${esc(r.zip)} · ${r.radius === "Anywhere" ? "anywhere in the US" : "within " + esc(r.radius) + " miles"}</dd></div></dl></section>
   <footer class="foot"><p>${ready ? "Listings change quickly, so a car can sell before we update this page. " : ""}Want to change something? Reply to our email or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>.</p>
-    ${ready ? `<p><a class="link" href="/grade">Got a written offer on one of these? Grade it <i class="arr" aria-hidden="true"></i></a></p>` : ""}</footer>`;
+    ${ready ? `<p><a class="link" href="/grade">Got a written offer on one of these? Grade it <i class="arr" aria-hidden="true"></i></a></p>` : ""}${badge()}</footer>`;
 }
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-sort],[data-pick]"); if (!b || !D) return;
+  const b = e.target.closest("[data-sort],[data-pick],[data-step],[data-shot]"); if (!b || !D) return;
+  if (b.dataset.step || b.dataset.shot) { const m = here(), n = (m.photos || []).length || 1; shot = b.dataset.shot ? +b.dataset.shot : (shot + +b.dataset.step + n) % n; const at = document.querySelector(".gal-t")?.scrollLeft || 0; carPage(m); const t = document.querySelector(".gal-t"); if (t) { t.scrollLeft = at; const c = t.children[shot]; if (c.offsetLeft < t.scrollLeft || c.offsetLeft + c.offsetWidth > t.scrollLeft + t.clientWidth) t.scrollLeft = c.offsetLeft - t.clientWidth / 2; } document.querySelector(b.dataset.shot ? `[data-shot="${shot}"]` : `[data-step="${b.dataset.step}"]`)?.focus({ preventScroll: true }); return; }
   if (b.dataset.sort) { sort = b.dataset.sort; return renderFinder(D); }
   const m = D.list.find((x) => x.id === b.dataset.id), was = m.pick || ""; m.pick = was === b.dataset.pick ? "" : b.dataset.pick; msg = ""; renderFinder(D);
   document.querySelector(`[data-pick="${b.dataset.pick}"][data-id="${m.id}"]`)?.focus({ preventScroll: true });
   if (D.demo) return;
-  try { const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ k: key, match: m.id, pick: m.pick }) }); if (!r.ok) throw 0; }
+  try { await post({ match: m.id, pick: m.pick }); }
   catch { m.pick = was; msg = "That didn't save. Try again in a minute."; renderFinder(D); }
 });
+let listY = 0;
+window.addEventListener("hashchange", (e) => { if (!D) return; msg = ""; const to = here(); if (to) { if (!/#./.test(e.oldURL)) listY = window.__y || 0; shot = 0; } renderFinder(D); window.scrollTo({ top: to ? 0 : listY, behavior: "instant" }); });
+window.addEventListener("scroll", () => { if (!here()) window.__y = scrollY; }, { passive: true });
+// A photo that won't load leaves a plain tile instead of a broken picture.
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") { e.target.closest(".gal-t button")?.remove(); e.target.style.visibility = "hidden"; } }, true);

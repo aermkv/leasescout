@@ -1,7 +1,7 @@
 // GET /api/health — setup check: which settings are present (never their values) and whether the database answers.
 import { handle, send, db } from "./_lib.js";
 
-const KEYS = ["SITE_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_SECRET", "TOKEN_KEY", "ADMIN_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OPS_REPLY_TO"];
+const KEYS = ["SITE_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_SECRET", "TOKEN_KEY", "ADMIN_KEY", "AUTODEV_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OPS_REPLY_TO"];
 export default handle(async (req, res) => {
   const set = Object.fromEntries(KEYS.map((k) => [k, !!process.env[k]]));
   let database = "skipped (Supabase settings missing)";

@@ -91,7 +91,7 @@ function vSide() {
   if (F.sent) return `<div class="sent">
     <span class="mono" style="color:var(--signal)">Request received</span>
     <h2 class="h2">We're on it, ${esc(F.sent.name)}.</h2>
-    <p class="dim">Your ${esc(F.sent.car)} list gets its own page, usually within a few days. Each car comes with what we checked and how sure we are. We'll email <b>${esc(F.sent.email)}</b> when it's ready.</p>
+    <p class="dim">Your ${esc(F.sent.car)} list gets its own page, with photos, specs and what we could confirm on each car. The link is also in your email at <b>${esc(F.sent.email)}</b>.</p>
     <ol class="how"><li><b>Search</b><span class="dim">Dealer listings nationwide, ${esc(F.sent.radius === "Anywhere" ? "anywhere in the US" : "within " + F.sent.radius + " miles")}.</span></li>
     <li><b>Verify</b><span class="dim">Factory options from listing data and window stickers; seats, wheels and colors checked in the photos.</span></li>
     <li><b>Shortlist</b><span class="dim">Confirmed matches first, then near misses, each with price, miles and distance.</span></li></ol>
@@ -123,7 +123,7 @@ async function submit() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "That didn't go through.");
     F.sent = { name: F.name.trim(), email: F.email.trim(), car: `${F.make} ${F.model}`, radius: F.radius, id: j.id, view: j.view || "" }; window.specscoutEvent?.("find:sent");
-    save(); window.scrollTo({ top: 0 });
+    save(); if (j.view) { location.href = j.view; return; } window.scrollTo({ top: 0 });
   } catch (e) { err = e.message + " Try again in a minute."; }
   busy = false; render();
 }

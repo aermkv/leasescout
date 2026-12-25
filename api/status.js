@@ -1,7 +1,8 @@
 // GET /api/status?k=<id>.<token> — what the user sees on their request page (/r/<id>.<token>).
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
-import { publicFinder, book } from "./_finder.js";
+import { publicFinder, book, due, search, goneNow } from "./_finder.js";
+import { photos } from "./_listings.js";
 import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
@@ -15,8 +16,22 @@ export default handle(async (req, res) => {
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
   if (b) {
-    const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`), r = book(s), i = r.list.findIndex((x) => x.id === b.match);
-    if (!s || !r.published_at || i < 0) return send(res, 404, { error: "That car isn't on the list any more." });
+    const load = async () => (await db(`spec_requests?id=eq.${m[1]}&select=*`))[0], s = await load(); if (!s) return send(res, 404, { error: "Not found" });
+    const save = async (v) => { const results = typeof v === "function" ? v(book(await load())) : v; await db(`spec_requests?id=eq.${m[1]}`, { method: "PATCH", body: { results } }); return { ...s, results }; };
+    if (b.run) {
+      if (!due(s)) return send(res, 200, publicFinder(s));
+      let out = await search(s, save); const gone = book(out).auto.state === "done" ? await goneNow(book(out).list.filter((x) => !(new Date(x.seen || 0) >= new Date(book(out).auto.at)))) : [];
+      if (gone.length) out = await save((r) => ({ ...r, list: r.list.map((x) => gone.includes(x.id) ? { ...x, gone: true } : x) }));
+      return send(res, 200, publicFinder(out));
+    }
+    if (b.photos) {   // the full photo set, fetched the first time someone opens that car, then kept
+      const c = book(s).list.find((x) => x.id === b.match); if (!c || !c.vin || !book(s).published_at) return send(res, 404, { error: "No photos for that car." });
+      if (c.photos) return send(res, 200, { photos: c.photos });
+      const got = await photos(c.vin).catch(() => null); if (!got) return send(res, 502, { error: "Couldn't load the photos." });
+      await save((r) => ({ ...r, list: r.list.map((x) => x.id === c.id ? { ...x, photos: got } : x) })); return send(res, 200, { photos: got });
+    }
+    const r = book(s), i = r.list.findIndex((x) => x.id === b.match);
+    if (!r.published_at || i < 0) return send(res, 404, { error: "That car isn't on the list any more." });
     const pick = ["yes", "no"].includes(b.pick) ? b.pick : "", was = r.list[i].pick || "", told = r.list[i].told;
     const list = r.list.map((x, j) => j === i ? { ...x, pick, told: told || pick === "yes" } : x);
     if (pick !== was) await db(`spec_requests?id=eq.${m[1]}`, { method: "PATCH", body: { results: { ...r, list } } });

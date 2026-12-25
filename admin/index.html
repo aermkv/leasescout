@@ -154,7 +154,7 @@ const MATCH_F = [["car", "Car (year make model trim)", 2], ["price", "Listed pri
 function matchForm(s, m) {
   const v = m || {};
   return `<div class="of" data-mform data-mid="${v.id || ""}"><div class="ogrid">${MATCH_F.map(([k, l, w]) => `<label${w ? ' class="w2"' : ""}>${l}<input type="text" data-m="${k}" value="${esc(v[k] ?? "")}"></label>`).join("")}
-      <label>Match<select data-m="fit"><option value="yes">confirmed</option><option value="near" ${v.fit === "near" ? "selected" : ""}>near miss</option></select></label></div>
+      <label>Match<select data-m="fit"><option value="yes">confirmed</option><option value="near" ${v.fit === "near" ? "selected" : ""}>near miss</option><option value="maybe" ${v.fit === "maybe" ? "selected" : ""}>not fully confirmed</option></select></label></div>
     <div class="ogrid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"><label>Checked, one per line<textarea data-m="checked" style="min-height:64px">${esc((v.checked || []).join("\n"))}</textarea></label><label>Not confirmed, one per line<textarea data-m="unsure" style="min-height:64px">${esc((v.unsure || []).join("\n"))}</textarea></label></div>
     <div class="ogrid" style="grid-template-columns:1fr"><label>Note they see<input type="text" data-m="note" value="${esc(v.note || "")}"></label></div>
     <div class="row"><button class="btn small" data-act="msave">${m ? "Save car" : "Add car"}</button><label class="check" style="font-size:13px;grid-template-columns:18px 1fr"><input type="checkbox" data-m="gone" ${v.gone ? "checked" : ""}><span>Sold or gone</span></label>${m ? `<button class="link" data-act="mdel" style="color:var(--err)">Delete</button>` : ""}<span class="mono faint saved"></span></div></div>`;
@@ -162,7 +162,8 @@ function matchForm(s, m) {
 function finderBox(s) {
   const r = s.results && Array.isArray(s.results.list) ? s.results : { list: [] }, pick = { yes: "✓ interested", no: "not for them" };
   return `<div class="box"><div class="mono">Their list · ${r.list.length} · ${r.published_at ? "on their page" : "draft, not shown yet"}</div>
-      ${r.list.map((m) => `<details class="oed" data-key="m-${m.id}" ${open.has("m-" + m.id) ? "open" : ""}><summary><span class="gbadge none">${m.fit === "near" ? "~" : "✓"}</span><span><b>${esc(m.car)}</b> · ${m.price ? money(m.price) : "no price"} · ${esc(m.city || m.dealer || "")}${m.gone ? " · gone" : ""}</span>${pick[m.pick] ? `<span class="pill">${pick[m.pick]}</span>` : "<span></span>"}</summary>${matchForm(s, m)}</details>`).join("")}
+      <div class="row"><button class="btn small" data-act="mrun">Search listings now</button><span class="mono faint saved">${r.auto ? (r.auto.state === "done" ? `last search ${when(r.auto.at)}: ${r.auto.read} read, ${r.auto.found} kept` : esc(r.auto.state + " " + (r.auto.error || ""))) : "not searched yet"}</span></div>
+      ${r.list.map((m) => `<details class="oed" data-key="m-${m.id}" ${open.has("m-" + m.id) ? "open" : ""}><summary><span class="gbadge none">${m.fit === "near" ? "~" : m.fit === "maybe" ? "?" : "✓"}</span><span><b>${esc(m.car)}</b> · ${m.price ? money(m.price) : "no price"} · ${esc(m.city || m.dealer || "")}${m.gone ? " · gone" : ""}</span>${pick[m.pick] ? `<span class="pill">${pick[m.pick]}</span>` : "<span></span>"}</summary>${matchForm(s, m)}</details>`).join("")}
       <details class="oed" data-key="mnew-${s.id}" ${open.has("mnew-" + s.id) ? "open" : ""}><summary><span class="gbadge none">+</span><span>Add a car</span><span></span></summary>${matchForm(s, null)}</details>
       <details class="oed" data-key="mpaste-${s.id}" ${open.has("mpaste-" + s.id) ? "open" : ""}><summary><span class="gbadge none">+</span><span>Paste a whole list</span><span></span></summary><div class="of"><textarea data-f="mpaste" placeholder="Paste the list block Claude gives you" style="min-height:90px"></textarea><div class="row"><button class="btn small" data-act="mbulk">Add these cars</button><span class="mono faint saved"></span></div></div></details></div>
     <div class="box"><div class="mono">Their page</div><div class="row"><a class="link" href="${esc(s.view || "#")}" target="_blank" rel="noopener">Open their page <i class="arr out" aria-hidden="true"></i></a></div>
@@ -297,15 +298,16 @@ document.addEventListener("click", async (e) => {
       render();
     } catch (err) { out.textContent = err.status === 502 ? "Didn't save. Has the Dec 20 SQL been run?" : "Didn't save: " + err.message; }
   }
-  else if (["msave", "mdel", "mbulk", "mnote", "mnotify"].includes(t.dataset.act)) {
+  else if (["mrun", "msave", "mdel", "mbulk", "mnote", "mnotify"].includes(t.dataset.act)) {
     const act = t.dataset.act, out = t.parentElement.querySelector(".saved,.nsent"), f = t.closest("[data-mform]"), body = { table: "spec_requests", id: box.dataset.id };
     if (act === "mdel") { if (!confirm("Take this car off the list?")) return; body.match_delete = f.dataset.mid; }
     if (act === "msave") { body.match = { id: f.dataset.mid || undefined }; f.querySelectorAll("[data-m]").forEach((i) => { body.match[i.dataset.m] = i.type === "checkbox" ? i.checked : i.value; }); }
+    if (act === "mrun") body.run = true;
     if (act === "mnote") body.list_note = box.querySelector("[data-f=list_note]").value;
     if (act === "mbulk") { try { const j = JSON.parse(box.querySelector("[data-f=mpaste]").value.trim().replace(/^```\w*|```$/g, "")); body.matches = Array.isArray(j) ? j : j.list; } catch { out.textContent = "That isn't a complete list block. Copy all of it, brackets included."; return; } }
     const l = data.specs, i = l.findIndex((x) => x.id === box.dataset.id), put = (row) => { l[i] = { ...l[i], ...row }; if (act === "msave") open.delete("mnew-" + row.id); if (act === "mbulk") open.delete("mpaste-" + row.id); render(); };
     try {
-      out.textContent = act === "mnotify" ? "Sending…" : "Saving…";
+      out.textContent = act === "mnotify" ? "Sending…" : act === "mrun" ? "Searching, up to a minute" : "Saving…";
       const j = act === "mnotify" ? await api("/api/admin/notify", { method: "POST", body: JSON.stringify({ table: "spec_requests", request_id: box.dataset.id, message: box.querySelector("[data-f=mail]").value }) }) : await api("/api/admin/update", { method: "POST", body: JSON.stringify(body) });
       put(j.row); const again = [...document.querySelectorAll(".req")].find((x) => x.dataset.id === j.row.id); if (act === "mnotify" && again) again.querySelector(".nsent").textContent = "Sent";
     } catch (err) { if (!err.row) { out.textContent = err.message; return; } put(err.row); [...document.querySelectorAll(".req")].find((x) => x.dataset.id === err.row.id).querySelector(".nsent").textContent = err.message; }

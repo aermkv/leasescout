@@ -72,5 +72,13 @@
       "source": "/r/:k",
       "destination": "/r"
     }
-  ]
+  ],
+  "functions": {
+    "api/status.js": {
+      "maxDuration": 60
+    },
+    "api/admin/[action].js": {
+      "maxDuration": 60
+    }
+  }
 }
