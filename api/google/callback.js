@@ -29,7 +29,7 @@ export default handle(async (req, res) => {
   if (rid.startsWith("ops-")) {
     if (Date.now() - Number(rid.slice(4)) > 15 * 60 * 1000) return back(res, "error");
     await db("ops_settings?on_conflict=key", { method: "POST", prefer: "resolution=merge-duplicates",
-      body: { key: "ops_gmail", value: JSON.stringify({ email: googleEmail, refresh_token_enc: encrypt(tok.refresh_token) }), updated_at: new Date().toISOString() } });
+      body: { key: "ops_gmail", value: JSON.stringify({ email: googleEmail, refresh_token_enc: encrypt(tok.refresh_token), scope: tok.scope }), updated_at: new Date().toISOString() } });
     res.statusCode = 302; res.setHeader("location", `${siteUrl()}/admin/?ops=connected`); return res.end();
   }
   await db("gmail_grants?on_conflict=request_id", {

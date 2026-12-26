@@ -1,6 +1,7 @@
 // POST /api/admin/ops-connect — returns the Google consent URL for connecting the operator inbox (deals@) to send alerts.
 // GET  /api/admin/ops-connect — reports whether it's connected.
 import { handle, send, sign, env, siteUrl, GMAIL_SCOPE, db, isAdmin } from "../_lib.js";
+import { READ_SCOPE } from "../_gmail.js";
 
 export default handle(async (req, res) => {
   if (!isAdmin(req)) return send(res, 401, { error: "Unauthorized" });
@@ -11,7 +12,7 @@ export default handle(async (req, res) => {
   const nonce = String(Date.now());
   const q = new URLSearchParams({
     client_id: env("GOOGLE_CLIENT_ID"), redirect_uri: `${siteUrl()}/api/google/callback`, response_type: "code",
-    scope: ["openid", "email", GMAIL_SCOPE].join(" "), access_type: "offline", prompt: "consent",
+    scope: ["openid", "email", GMAIL_SCOPE, READ_SCOPE].join(" "), access_type: "offline", prompt: "consent",
     state: `ops-${nonce}.${sign("ops-" + nonce)}`, login_hint: env("OPS_REPLY_TO", false) || ""
   });
   send(res, 200, { url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` });

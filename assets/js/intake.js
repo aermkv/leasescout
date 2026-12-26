@@ -1,4 +1,5 @@
 import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.js";
+import { firstEmail } from "./firstmail.js";
 
 // Researched trims and packages per model ("Make|Model" => { trims, packages, checked }); filled in as research lands.
 let TRIMS = {};
@@ -240,37 +241,8 @@ function termsLine() {
   const pay = S.pay === "Dealer financing" ? `Financing ${S.term || "?"} mo, ${S.cashDown || "?"} down` : S.pay === "My own loan" ? `Own loan, ${S.cashDown || "?"} down` : "Cash";
   return ["New", pay, S.trade === "Yes" ? "trade-in" : ""].filter(Boolean).join(" · ");
 }
-function previewText() {
-  const base = previewBase(), lines = base.split("\n");
-  const ex = [];
-  if (S.type === "buy" && S.pay !== "Cash" && /\d/.test(S.apr)) ex.push(S.pay === "My own loan" ? `I'm pre-approved at ${S.apr}% APR.` : `I'm pre-approved at ${S.apr}% APR, so please beat that if you can.`);
-  if (S.incent.length) ex.push(`I may qualify for ${S.incent.map((x) => ({ "Military / veteran": "military", "Recent college grad": "recent-grad", "First responder": "first-responder", "I own this brand now": "loyalty", "I own another brand": "conquest", "Costco / USAA / AAA member": "member" }[x] || x)).join(", ").replace(/, ([^,]*)$/, " and $1")} incentives; please include any that apply.`);
-  if (S.type === "buy" && S.trade === "Yes") ex.push(`Please price the trade separately${S.tradeOwed ? ` (about ${S.tradeOwed} owed)` : ""}.`);
-  if (S.noAddons) ex.push("No add-ons or market adjustment, please.");
-  if (ex.length && lines.length > 2) lines[1] += " " + ex.join(" ");
-  return lines.join("\n");
-}
-function previewBase() {
-  const c = S.cars[0];
-  const car = c ? (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "") : "UX 300h Premium";
-  const stock = c && c.vin ? ` (VIN ${c.vin})` : "";
-  const n = firstName();
-  const t = S.tone === "vary" ? "friendly" : S.tone;
-  if (S.type === "buy") {
-    const how = S.pay === "Cash" ? "paying cash" : S.pay === "My own loan" ? "with my own financing" : `financing over ${S.term} months with ${S.cashDown} down`;
-    const tr = S.trade === "Yes" ? " I also have a trade-in" + (S.tradeCar ? ": " + S.tradeCar : "") + "." : "";
-    // (the separate-trade ask and other extras are appended in previewText)
-    if (t === "brief") return `Hi there,\nBest out-the-door price on the ${car}${stock}, ${how}? Itemized, please.${tr}\n${n}`;
-    if (t === "business") return `Hi there,\nI'm comparing written out-the-door quotes on the ${car}${stock}, ${how}${S.zip ? ", ZIP " + S.zip : ""}. Please itemize the selling price, each fee and tax${S.pay === "Dealer financing" ? ", plus the APR" : ""}.${tr}\nThank you,\n${n}`;
-    return `Hi there, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you send your best out-the-door price, ${how}? Itemized would be great.${tr}\nThanks,\n${n}`;
-  }
-  const l = termList(), andList = (a, w) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " " + w + " " + a[a.length - 1], mo = l.length ? andList(l, "and") + "-month" : "";
-  const promoAsk = S.promo ? (l.length ? ", plus your best promoted term if it's different" : "") : "";
-  const terms = mo ? `${mo}, ${S.miles}-mile` : `${S.miles}-mile`;
-  const termWord = mo ? mo + " " : "";
-  if (t === "brief") return `Hi there,\nBest ${l.length ? l.join("/") + " mo" : "promoted-term"} / ${S.miles.replace(",000", "k")} lease on the ${car}${stock}, ${S.down} due at signing${promoAsk}? Itemized in the email, please.\n${n}`;
-  if (t === "business") return `Hi there,\nI'm comparing written lease quotes on the ${car}${stock}: ${l.length ? andList(l, "or") + " months" : "your best promoted term"}, ${S.miles} miles a year, ${S.down} due at signing${S.zip ? ", ZIP " + S.zip : ""}${promoAsk}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`;
-  return `Hi there, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${S.down} due at signing${promoAsk}? Itemized would be great.\nThanks,\n${n}`;
+function previewText() {   // same wording the server sends (firstmail.js)
+  return firstEmail({ type: S.type, car: S.cars[0], tone: S.tone === "vary" ? "friendly" : S.tone, name: firstName(), zip: S.zip, pay: S.pay, term: S.term, cashDown: S.cashDown, apr: S.apr, trade: S.trade === "Yes", tradeCar: S.tradeCar, tradeOwed: S.tradeOwed, terms: termList(), promo: S.promo, miles: S.miles, down: S.down, incent: S.incent, noAddons: S.noAddons });
 }
 
 function vSend() {
@@ -317,10 +289,10 @@ function vDone() {
       <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Spec Scout send it instead</button></div>`;
   }
   return `<div class="done"><div class="step-head"><div class="mono" style="color:var(--ok)">Request received${r.id ? " · " + esc(r.id.slice(0, 8)) : ""}</div><h1 id="step-title" tabindex="-1">You're in.</h1>
-    <p>We'll look over your request and confirm by email before anything goes to a dealer.</p></div>
+    <p>We're finding dealers now. A person checks every email before it goes out, and we'll tell you when the first ones are sent.</p></div>
     ${gmail}
     <ol class="timeline">
-      <li><span class="w">First</span><span><b>We check the specs</b><br><span class="dim" style="font-size:14px">Which trims and packages match your must-haves, and which dealers in range carry them.</span></span></li>
+      <li><span class="w">First</span><span><b>We find the dealers</b><br><span class="dim" style="font-size:14px">Dealers in range with your cars in stock, and the right person to ask at each one.</span></span></li>
       <li><span class="w">Then</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
       <li><span class="w">Usually within a week</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
     </ol>

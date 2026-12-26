@@ -10,7 +10,7 @@ const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6";
 const TYPES = { "image/jpeg": "image", "image/png": "image", "image/webp": "image", "image/gif": "image", "application/pdf": "document" };
 const PER_HOUR = 8, PER_DAY = Number(process.env.AI_DAILY_CAP || 300);
 const N = { type: ["number", "null"] };
-const SCHEMA = {
+export const SCHEMA = {
   type: "object",
   properties: {
     is_offer: { type: "boolean", description: "False if this isn't a car lease or purchase offer/quote/worksheet at all." },

@@ -6,8 +6,9 @@ import update from "../_admin/update.js";
 import offer from "../_admin/offer.js";
 import notify from "../_admin/notify.js";
 import file from "../_admin/file.js";
+import agent, { tickRoute } from "../_admin/agent.js";
 
-const ROUTES = { list, "ops-connect": opsConnect, send: sendMail, update, offer, notify, file };
+const ROUTES = { list, "ops-connect": opsConnect, send: sendMail, update, offer, notify, file, agent, tick: tickRoute };
 export default function (req, res) {
   const action = new URL(req.url, "http://x").pathname.split("/").filter(Boolean).pop();
   const fn = ROUTES[action];

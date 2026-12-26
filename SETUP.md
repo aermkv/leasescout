@@ -76,3 +76,8 @@ It arrives from your Gmail, cc's the user's email, and replies go to the ops inb
 - **Spec Scout sends it (default):** sent from the ops inbox in the user's name, user cc'd.
 - **Gmail beta:** sent from the user's own address via `/api/admin/send`; `Reply-To` is the ops inbox so replies reach you; user cc'd. The app never reads the user's inbox.
 - Each dealer conversation gets one voice (brief, friendly, businesslike) at random, logged in `dealer_threads` with reply and quote outcomes, so you can compare voices and senders by dealer.
+
+## Dealer agent and sign-in (Dec 26)
+Run `supabase/2026-12-26-agent.sql`, then reconnect deals@ in /admin so the agent can read replies. The database wakes `/api/admin/tick` every 5 minutes with its own secret.
+Each run: finds dealers for new requests (new listings in range, then a sales address seen word for word on a page), drafts emails, reads replies to deals@, grades quotes, drafts reminders and pushback.
+Nothing is sent without approval in /admin → To approve. Test requests are drafted but can never be sent. Shoppers sign in at /account with an emailed code.

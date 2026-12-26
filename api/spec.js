@@ -13,7 +13,7 @@ export default handle(async (req, res) => {
   if (req.method !== "POST") return send(res, 405, { error: "Use POST" });
   const b = await readJson(req);
   if (b.website) return send(res, 200, { ok: true }); // honeypot
-  const email = str(b.email, 200);
+  const email = str(b.email, 200).toLowerCase();
   if (!str(b.make) || !str(b.model)) return send(res, 400, { error: "Pick a make and model." });
   if (!/^\d{5}$/.test(b.zip || "")) return send(res, 400, { error: "Enter a five-digit ZIP code." });
   if (!str(b.name)) return send(res, 400, { error: "Add your first name." });

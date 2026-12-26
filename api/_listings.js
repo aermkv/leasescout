@@ -3,7 +3,7 @@
 import { wishes, scan, settle } from "./_options.js";
 const API = "https://api.auto.dev", VIN = /^[A-HJ-NPR-Z0-9]{17}$/;
 export const hasSource = () => !!String(process.env.AUTODEV_API_KEY || "").trim();
-async function call(path) {
+export async function call(path) {
   const r = await fetch(API + path, { headers: { authorization: "Bearer " + String(process.env.AUTODEV_API_KEY || "").trim(), accept: "application/json" }, signal: AbortSignal.timeout(12000) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(`Listings ${r.status}: ${JSON.stringify(j.error || j.message || j).slice(0, 200)}`); e.code = r.status; throw e; }
@@ -33,8 +33,8 @@ export function queries(row, loose = false) {
   const other = row.condition === "new" ? { ...a, sort: "price.asc", page: "2" } : { ...a, sort: "miles.asc" };
   return [{ ...a, sort: "price.asc" }, other, { ...a, sort: "createdAt.desc" }, ...(R ? [] : [{ ...near(250), sort: "price.asc" }])];
 }
-const miles = (a, b) => { const R = Math.PI / 180, x = Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2; return Math.round(7918 * Math.asin(Math.sqrt(x))); };
-async function home(zip) { try { const r = await fetch("https://api.zippopotam.us/us/" + zip, { signal: AbortSignal.timeout(4000) }), p = (await r.json()).places[0]; return [+p.longitude, +p.latitude]; } catch { return null; } }
+export const miles = (a, b) => { const R = Math.PI / 180, x = Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2; return Math.round(7918 * Math.asin(Math.sqrt(x))); };
+export async function home(zip) { try { const r = await fetch("https://api.zippopotam.us/us/" + zip, { signal: AbortSignal.timeout(4000) }), p = (await r.json()).places[0]; return [+p.longitude, +p.latitude]; } catch { return null; } }
 
 async function decode(vins) {
   if (!vins.length) return {};
