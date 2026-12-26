@@ -118,3 +118,7 @@ export function isAdmin(req) {
   const k = Buffer.from(String(req.headers["x-admin-key"] || "").trim()), want = Buffer.from(key);
   return k.length === want.length && crypto.timingSafeEqual(k, want);
 }
+
+// Two Google apps. "ops" reads and sends for deals@ only: an Internal app in our own Workspace, which Google doesn't need to review.
+// The main one is what shoppers see and only ever asks to send. Until the ops app is set up, both are the main one.
+export const googleApp = (kind) => { const id = kind === "ops" && env("OPS_GOOGLE_CLIENT_ID", false), secret = kind === "ops" && env("OPS_GOOGLE_CLIENT_SECRET", false); return id && secret ? { kind: "ops", id, secret } : { kind: "main", id: env("GOOGLE_CLIENT_ID"), secret: env("GOOGLE_CLIENT_SECRET") }; };

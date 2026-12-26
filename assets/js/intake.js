@@ -1,5 +1,7 @@
 import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.js";
 import { firstEmail } from "./firstmail.js";
+import { GMAIL_ON } from "./flags.js";
+const GMAIL_TRY = new URLSearchParams(location.search).get("gmail") === "preview", GMAIL = GMAIL_ON || GMAIL_TRY;
 
 // Researched trims and packages per model ("Make|Model" => { trims, packages, checked }); filled in as research lands.
 let TRIMS = {};
@@ -247,6 +249,7 @@ function previewText() {   // same wording the server sends (firstmail.js)
 
 function vSend() {
   const tone = TONES.find((t) => t.id === S.tone) || TONES[0];
+  if (!GMAIL) S.sender = "scout";
   const senderCards = [
     { id: "scout", tag: "Recommended", title: "Spec Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
     { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied. Some dealers may hear from our inbox instead, so we can see which gets more replies." }
@@ -256,9 +259,9 @@ function vSend() {
     <div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" data-k="name" value="${esc(S.name)}"></div>
     <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" inputmode="email" data-k="email" value="${esc(S.email)}"></div>
   </div>
-  <fieldset class="group"><legend>Which address emails the dealers?</legend><div class="choices">
+  ${GMAIL ? `<fieldset class="group"><legend>Which address emails the dealers?</legend><div class="choices">
     ${senderCards.map((s) => `<button type="button" class="choice" style="min-height:130px" data-act="set" data-k="sender" data-v="${s.id}" aria-pressed="${S.sender === s.id}"><span class="mono">${s.tag}</span><span><span class="t" style="font-size:24px">${s.title}</span><br><span class="d">${s.body}</span></span></button>`).join("")}
-  </div></fieldset>
+  </div></fieldset>` : `<div class="group"><b>We send the emails for you</b><p class="dim" style="margin:6px 0 0">In your name, from our dedicated inbox, with your email copied on every thread. Nothing to connect.</p></div>`}
   <fieldset class="group"><legend>How should the emails sound?</legend>
     <div class="chips">${TONES.map((t) => `<button type="button" class="chip" data-act="set" data-k="tone" data-v="${t.id}" aria-pressed="${S.tone === t.id}">${t.label}${t.id === "vary" ? " · recommended" : ""}</button>`).join("")}</div>
     <p class="dim" style="font-size:13px;max-width:60ch">${tone.note}</p>

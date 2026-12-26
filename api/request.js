@@ -1,5 +1,6 @@
 // POST /api/request — saves an intake submission. Returns { id, token, connectUrl? }.
 import { sendOps } from "./_mail.js";
+import { GMAIL_ON } from "../assets/js/flags.js";
 import { handle, send, readJson, saveWith, sign, siteUrl, env, viewUrl, tooMany, visitor } from "./_lib.js";
 
 const str = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -33,7 +34,7 @@ export default handle(async (req, res) => {
 
   if (await tooMany("requests", email, 3)) return send(res, 429, { error: "That's a few requests in one day. Email hello@specscout.io and we'll add to the one you have." });
 
-  const sender = oneOf(b.sender, ["scout", "gmail"], "scout");
+  const sender = GMAIL_ON || b.test === true ? oneOf(b.sender, ["scout", "gmail"], "scout") : "scout";
   const type = oneOf(b.type, ["lease", "buy"], "lease");
   const common = { credit: str(b.credit, 30), incentives: (Array.isArray(b.incent) ? b.incent : []).slice(0, 8).map((x) => str(x, 40)), no_addons: b.noAddons !== false };
   const deal0 = type === "buy"

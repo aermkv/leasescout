@@ -1,6 +1,6 @@
 // Sends mail from the operator inbox (deals@specscout.io), connected once from /admin/ with the gmail.send scope.
 // Used for new-request alerts and the "we got your request" confirmation. Never throws: mail is best-effort.
-import { db, decrypt, env } from "./_lib.js";
+import { db, decrypt, googleApp } from "./_lib.js";
 
 const clean = (s) => String(s || "").replace(/[\r\n]+/g, " ").trim();
 const encWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
@@ -9,9 +9,10 @@ async function opsToken() {
   const [row] = await db("ops_settings?key=eq.ops_gmail&select=value");
   if (!row) return null;
   const v = JSON.parse(row.value);
+  const app = googleApp(v.app === "ops" ? "ops" : "main");
   const t = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: decrypt(v.refresh_token_enc), grant_type: "refresh_token" })
+    body: new URLSearchParams({ client_id: app.id, client_secret: app.secret, refresh_token: decrypt(v.refresh_token_enc), grant_type: "refresh_token" })
   });
   const tok = await t.json();
   return t.ok ? { access: tok.access_token, email: v.email } : null;

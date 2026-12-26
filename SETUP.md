@@ -81,3 +81,7 @@ It arrives from your Gmail, cc's the user's email, and replies go to the ops inb
 Run `supabase/2026-12-26-agent.sql`, then reconnect deals@ in /admin so the agent can read replies. The database wakes `/api/admin/tick` every 5 minutes with its own secret.
 Each run: finds dealers for new requests (new listings in range, then a sales address seen word for word on a page), drafts emails, reads replies to deals@, grades quotes, drafts reminders and pushback.
 Nothing is sent without approval in /admin → To approve. Test requests are drafted but can never be sent. Shoppers sign in at /account with an emailed code.
+
+## Two Google apps (Dec 26)
+Reading mail makes a Google app need a yearly security assessment, so it can't share an app with shoppers. deals@ gets its own app: a Google Cloud project owned by the specscout.io Workspace, audience **Internal** (no Google review), Gmail API on, redirect `https://specscout.io/api/google/callback`. Put its ID and secret in Vercel as `OPS_GOOGLE_CLIENT_ID` and `OPS_GOOGLE_CLIENT_SECRET`, redeploy, then reconnect deals@ in /admin.
+The original app then only asks shoppers to send (`gmail.send`) and goes through Google's sensitive-scope verification. When approved, set `GMAIL_ON = true` in `assets/js/flags.js`. For the review video, use `/start?gmail=preview`.

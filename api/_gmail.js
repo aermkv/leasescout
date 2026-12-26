@@ -1,14 +1,15 @@
 // Gmail for the operator inbox (deals@) and, when a shopper connected theirs, for sending as them. Only deals@ is ever read.
-import { db, decrypt, env } from "./_lib.js";
+import { db, decrypt, googleApp } from "./_lib.js";
 export const READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const clean = (s) => String(s || "").replace(/[\r\n]+/g, " ").trim(), word = (s) => (/^[\x20-\x7e]*$/.test(s) ? s.replace(/["\\]/g, "") : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
-async function token(enc) {
-  const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: decrypt(enc), grant_type: "refresh_token" }) }), j = await t.json();
+async function token(enc, kind = "main") {
+  const app = googleApp(kind);
+  const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: app.id, client_secret: app.secret, refresh_token: decrypt(enc), grant_type: "refresh_token" }) }), j = await t.json();
   if (!t.ok) throw new Error(`Google sign-in expired (${j.error || t.status})`); return j.access_token;
 }
 export async function opsInbox() {   // { access, email, canRead } or null
   const [row] = await db("ops_settings?key=eq.ops_gmail&select=value"); if (!row) return null;
-  const v = JSON.parse(row.value); return { access: await token(v.refresh_token_enc), email: v.email, canRead: String(v.scope || "").includes(READ_SCOPE) };
+  const v = JSON.parse(row.value); return { access: await token(v.refresh_token_enc, v.app === "ops" ? "ops" : "main"), email: v.email, canRead: String(v.scope || "").includes(READ_SCOPE) };
 }
 export async function userInbox(requestId) { const [g] = await db(`gmail_grants?request_id=eq.${requestId}&revoked=eq.false&select=*`); return g ? { access: await token(g.refresh_token_enc), email: g.google_email } : null; }
 const api = async (access, path, o = {}) => { const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + path, { ...o, headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, signal: AbortSignal.timeout(20000) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`Gmail ${r.status}: ${clean((j.error || {}).message).slice(0, 160)}`); return j; };

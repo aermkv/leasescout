@@ -85,6 +85,10 @@ async function allowed(x, cache) {
   }
   return best[1];
 }
+// One public page as text, politely: our own name on the request, robots.txt respected, no private addresses. "" when we can't.
+export async function pageText(url, cache = new Map()) {
+  let x = safe(url); try { for (let i = 0; i < 4 && x; i++) { if (!(await allowed(x, cache))) return ""; const r = await get(x.href); if (r.status >= 300 && r.status < 400) { x = safe(new URL(r.headers.get("location") || "", x).href); continue; } return r.ok ? (await r.text()).slice(0, 2e6) : ""; } } catch { /* unreachable */ } return "";
+}
 export async function readPage(m, row, cache = new Map()) {
   const at = new Date().toISOString(), end = (state, x = {}) => ({ at, state, found: {}, ...x }); let x = safe(m.url); if (!x) return end("none");
   try {

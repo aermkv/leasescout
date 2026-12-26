@@ -14,7 +14,6 @@ export default handle(async (req, res) => {
     scope: ["openid", "email", GMAIL_SCOPE].join(" "),
     access_type: "offline",
     prompt: "consent",
-    include_granted_scopes: "true",
     state: `${rid}.${t}`,
     ...(r && r.email ? { login_hint: r.email } : {})
   });
