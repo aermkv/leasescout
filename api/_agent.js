@@ -70,6 +70,22 @@ export async function contactsFor(dealers) {
   });
 }
 // ---------- 3. Drafts ----------
+// One dealership can be listed under several names ("Braman Honda", "Braman Honda New"). Same address, same website, or same email domain for
+// the same make means the same place, unless the domain belongs to a big group with many stores.
+const GROUP = /(^|\.)(gmail|yahoo|hotmail|outlook|aol|icloud|lithia|driveway|autonation|hendrickauto|penskeautomotive|sonicautomotive|group1auto|asburyauto|kenganley|morganautogroup|napleton|vtaig|larryhmiller|berkshirehathawayautomotive)\.[a-z.]+$/i;
+export function sameShop(a, b, cars = []) {
+  const make = (o) => (cars.find((c) => String(o.car).toLowerCase().includes(String(c.make).toLowerCase())) || {}).make || "", dom = (o) => String(o.dealer_email || "").split("@")[1] || "";
+  if (a.dealer_email && a.dealer_email === b.dealer_email) return true; if (make(a) !== make(b)) return false;
+  return (!!a.website && a.website === b.website && !GROUP.test(a.website)) || (!!dom(a) && dom(a) === dom(b) && !GROUP.test(dom(a)));
+}
+export async function tidy(r) {
+  const [offers, drafts] = await Promise.all([db(`offers?request_id=eq.${r.id}&select=*&order=created_at.asc`), db(`agent_messages?request_id=eq.${r.id}&kind=eq.first&status=eq.draft&select=id,offer_id`)]), keep = [], sure = (o) => (o.stage !== "planned" ? 0 : (o.agent || {}).seen === "search" ? 2 : 1); let n = 0;
+  for (const o of offers.filter((x) => x.dealer_email && x.stage !== "passed").sort((a, b) => sure(a) - sure(b))) {
+    const twin = keep.find((k) => sameShop(k, o, r.cars || [])); if (!twin || o.stage !== "planned") { keep.push(o); continue; }
+    for (const d of drafts.filter((x) => x.offer_id === o.id)) await patch("agent_messages", `id=eq.${d.id}&status=eq.draft`, { status: "discarded" });
+    await patch("offers", `id=eq.${o.id}`, { stage: "passed", visible: false, note: `Same dealership as ${twin.dealer}` }); n++;
+  } return n;
+}
 export const withSign = (t) => `${t}\n\n${SIGN}`;
 export async function prepare(r) {
   const tries = ((r.agent || {}).tries || 0) + 1, claim = await patch("requests", `id=eq.${r.id}&${r.agent ? `agent->>at=eq.${encodeURIComponent(r.agent.at)}` : "agent=is.null"}`, { agent: { state: "finding", at: now(), tries } }); if (!claim.length) return 0;
@@ -87,7 +103,7 @@ export async function prepare(r) {
       await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "first", status: "draft", to_addr: d.email, subject: `${d.car} ${r.deal_type === "buy" ? "price" : "lease"} quote for ${first(r)}, ${r.zip}`, body: withSign(firstEmail(fromRequest(r, d.carObj, voice))), flags: d.seen === "search" ? ["This address came from a search result. Open the link to check it"] : [] });
     }
     await patch("requests", `id=eq.${r.id}`, { agent: { state: "ready", at: now(), tries, dealers: known.length, drafts: drafts + ((r.agent || {}).drafts || 0) }, ...(r.status === "new" ? { status: "reviewing" } : {}) });
-    return drafts;
+    return drafts - await tidy(r);
   } catch (e) { console.error("prepare", e.message); await patch("requests", `id=eq.${r.id}`, { agent: { state: "failed", at: now(), tries, error: str(e.message, 200) } }); return 0; }
 }
 // ---------- 4. Sending, only what was approved ----------
@@ -95,6 +111,7 @@ export async function sendDraft(id, edit = {}) {
   const [m] = await db(`agent_messages?id=eq.${id}&select=*`); if (!m || m.status !== "draft") return { id, error: "Already handled" };
   const [[r], [o]] = await Promise.all([db(`requests?id=eq.${m.request_id}&select=*`), db(`offers?id=eq.${m.offer_id}&select=*`)]), to = str(edit.to || m.to_addr, 160).toLowerCase(), body = String(edit.body || m.body).trim().slice(0, 6000), subject = str(edit.subject || m.subject, 180);
   if (!r || !o) return { id, error: "Request not found" }; if (isTest(r)) return { id, error: "This is a test request, so it's never sent to a dealer" }; if (r.status === "closed") return { id, error: "This search is closed" }; if (!EMAIL.test(to)) return { id, error: "That address doesn't look right" };
+  if (m.kind === "first" && (await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.sent&to_addr=eq.${encodeURIComponent(to)}&select=id`)).length) return { id, error: "That address was already emailed for this request" };
   const today = await db(`agent_messages?direction=eq.out&status=eq.sent&sent_at=gte.${new Date(Date.now() - DAY).toISOString()}&select=id&limit=${LIMITS.perDay}`); if (today.length >= LIMITS.perDay) return { id, error: "Daily sending limit reached. Try again tomorrow" };
   if (!(await patch("agent_messages", `id=eq.${id}&status=eq.draft`, { status: "sending", to_addr: to, body, subject })).length) return { id, error: "Already handled" };
   try {
@@ -201,6 +218,7 @@ export async function tick() {
   const out = { prepared: 0, replies: 0, drafts: 0 }, before = now();
   try {
     if (hasSource() && env("ANTHROPIC_API_KEY", false)) {
+      for (const r of await db("requests?status=eq.reviewing&select=*&order=created_at.desc&limit=30")) await tidy(r).catch((e) => console.error("tidy", e.message));
       const open = await db(`requests?status=in.(new,reviewing)&created_at=gte.${new Date(Date.now() - 3 * DAY).toISOString()}&select=*&order=created_at.asc&limit=30`), next = open.find((r) => !r.agent || (["finding", "failed"].includes(r.agent.state) && (r.agent.tries || 0) < 3 && Date.now() - new Date(r.agent.at) > 12 * 6e4)); if (next) out.prepared = await prepare(next);
     }
     const box = await checkInbox().catch((e) => { console.error("inbox", e.message); return { read: 0, touched: [], can: null }; }); out.replies = box.read; out.canRead = box.can;
