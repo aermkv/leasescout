@@ -7,7 +7,7 @@ export default handle(async (req, res) => {
   if (!isAdmin(req)) return send(res, 401, { error: "Unauthorized" });
   if (req.method === "GET") {
     const [row] = await db("ops_settings?key=eq.ops_gmail&select=value,updated_at");
-    return send(res, 200, row ? { connected: true, email: JSON.parse(row.value).email, since: row.updated_at } : { connected: false });
+    return send(res, 200, row ? { connected: true, email: JSON.parse(row.value).email, app: JSON.parse(row.value).app || "main", since: row.updated_at } : { connected: false });
   }
   const nonce = String(Date.now());
   const q = new URLSearchParams({

@@ -248,7 +248,7 @@ function render() {
   const lists = { quotes: data.quotes, specs: data.specs, grades: data.grades || [] };
   const list = lists[tab] || [];
   const fresh = (l) => l.filter((x) => x.status === "new").length;
-  const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)}</p>`
+  const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)} · ${ops.app === "ops" ? "private Google app" : "shared Google app"} · <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer;font-size:inherit">Reconnect</button></p>`
     : `<p class="note" style="margin:0 0 18px"><span>Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</span></p>`;
   const t = (id, label, l) => `<button class="chip" data-tab="${id}" aria-pressed="${tab === id}">${label} · ${l.length}${fresh(l) ? ` (${fresh(l)} new)` : ""}</button>`;
   app.innerHTML = opsBar + `<div class="tabs"><button class="chip" data-tab="approve" aria-pressed="${tab === "approve"}">To approve · ${waiting().length}</button>${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}<button class="chip" data-tab="numbers" aria-pressed="${tab === "numbers"}">Numbers</button>
