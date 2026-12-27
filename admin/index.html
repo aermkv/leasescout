@@ -36,7 +36,9 @@ select{min-height:40px;width:auto;min-width:180px}
 .oed{border:1px solid var(--line2);background:var(--ink)}
 .oed>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 12px;font-size:14px}
 .oed>summary::-webkit-details-marker{display:none}
-.oed .of{padding:0 12px 12px;display:grid;gap:10px}
+.oed>summary:focus-visible{outline-offset:-3px;border-radius:var(--r)}
+.of[data-mail]{display:grid;gap:12px;padding-bottom:18px}
+.oed .of{padding:12px;display:grid;gap:10px}
 .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .ogrid label{display:grid;gap:4px;font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
 .ogrid input,.ogrid select{min-height:38px;font-size:14px;padding:0 10px;min-width:0;width:100%}
@@ -116,7 +118,7 @@ function offerForm(q, o) {
 }
 function liveGrade(type, v, comps) {
   const g = gradeOffer({ ...v, type }, comps);
-  return g.grade ? `${badge(g)} <span><b>${esc(g.verdict)}</b> · ${g.score}/100${g.metrics.effective ? " · " + money(g.metrics.effective) + "/mo effective" : ""}${g.metrics.otd ? " · " + money(g.metrics.otd) + " OTD" : ""}${g.metrics.vsMarket != null ? ` · ${Math.abs(g.metrics.vsMarket)}% ${g.metrics.vsMarket > 0 ? "above" : "below"} recent offers on this model` : ""}</span>` : `<span class="faint">Grade appears once there's a ${type === "buy" ? "price" : "monthly payment"}.</span>`;
+  return g.grade ? `${badge(g)} <span><b>${esc(g.verdict)}</b> · ${g.score}/100${g.metrics.effective ? " · " + money(g.metrics.effective) + "/mo effective" : ""}${g.metrics.otd ? " · " + money(g.metrics.otd) + " OTD" : ""}${g.metrics.vsMarket != null ? ` · ${Math.abs(g.metrics.vsMarket)}% ${g.metrics.vsMarket > 0 ? "above" : "below"} ${g.metrics.realOffers === 1 ? "the one recent offer we have" : "recent offers"} on this model` : ""}</span>` : `<span class="faint">Grade appears once there's a ${type === "buy" ? "price" : "monthly payment"}.</span>`;
 }
 function readOffer(f) {
   const o = { type: f.dataset.type }; f.querySelectorAll("[data-o]").forEach((i) => { if (i.value !== "") o[i.dataset.o] = i.value; });

@@ -150,18 +150,19 @@ export function gradeLease(o, comps) {
     add(-(mk ? costPenalty(p) * (1 - mk.weight) + curve(REL_CURVE, mk.ratio) * mk.weight : costPenalty(p)));
     if (p <= 1) F.push(["good", `${metrics.onePct}% of MSRP per month, at or under the classic 1% benchmark. Excellent.`]);
     else if (p <= 1.15) F.push(["good", `${metrics.onePct}% of MSRP per month. With today's rates, that's a good lease.`]);
-    else if (p <= 1.3) F.push(["warn", `${metrics.onePct}% of MSRP per month, about average; strong deals land near 1–1.15%${note}.`]);
+    else if (p <= 1.3) F.push(["warn", `${metrics.onePct}% of MSRP per month, a middling price; strong deals land near 1–1.15%${note}.`]);
     else if (p <= 1.45) F.push(["warn", `${metrics.onePct}% of MSRP per month, on the high side${note}.`]);
     else F.push(["bad", `${metrics.onePct}% of MSRP per month, ${p <= 1.6 ? "" : "very "}expensive for this car${note}.`]);
   } else { F.push(["warn", "No MSRP listed, so we can't compare the payment to the car's price."]); A.push("The MSRP on the window sticker."); add(-5, true); }
 
   // Only a missing piece of the total cost (MSRP, due at signing) caps a lease at C; other gaps just cost points.
-  discountFindings(msrp, selling, F, A, (n) => add(n));
+  let gaps = 0;   // points lost only because the dealer left a number out
+  discountFindings(msrp, selling, F, A, (n) => { add(n); if (selling == null && n < 0) gaps -= n; });
   if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
   discountMarket(comps, metrics, F);
   salesFindings(comps, selling, F, A, (n) => add(n), metrics);
 
-  if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8); }
+  if (mf == null) { F.push(["warn", "No money factor or rate listed. That's where hidden markup usually sits."]); A.push("The money factor (lease rate) in writing."); add(-8); gaps += 8; }
   else {
     metrics.mf = round(mf, 5); metrics.apr = round(mf * 2400, 2);
     const base = num(o.base_mf);
@@ -172,7 +173,7 @@ export function gradeLease(o, comps) {
     } else if (mf * 2400 > 8) { F.push(["warn", `Money factor ${mf.toFixed(5)} (about ${metrics.apr}% APR) is high. It may be marked up, or it may be the lender's rate for your credit.`]); A.push("Confirm the money factor is the lender's base rate for top-tier credit, with no markup."); add(-8); }
     else F.push(["info", `Money factor ${mf.toFixed(5)} ≈ ${metrics.apr}% APR.`]);
   }
-  if (residual == null) { F.push(["warn", "No residual listed."]); A.push("The residual value (% of MSRP) for this term and mileage."); add(-4); }
+  if (residual == null) { F.push(["warn", "No residual listed."]); A.push("The residual value (% of MSRP) for this term and mileage."); add(-4); gaps += 4; }
   else if (msrp) metrics.residualPct = round(residual / msrp * 100, 1);
 
   feeFindings(o, F, A, add, "lease");
@@ -201,6 +202,7 @@ export function gradeLease(o, comps) {
     } else F.push(["good", "The payment matches its own numbers (selling price, money factor and residual)."]);
   }
 
+  if (gaps >= 8) F.push(["info", `${gaps} points came off because the dealer left numbers out. The grade can go up once they send them.`]);
   score = Math.max(0, Math.min(100, Math.round(score)));
   if (incomplete) score = Math.min(score, 74);
   const g = letter(score);
