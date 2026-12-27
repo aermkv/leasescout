@@ -513,6 +513,9 @@ try {
   }
 } catch (e) {}
 
+// The home page links straight to a lease or a purchase (?type=), so nobody picks it twice.
+{ const t = new URLSearchParams(location.search).get("type"); if ((t === "lease" || t === "buy") && !S.submitted && S.step === 0) { S.type = t; S.step = 1; S.maxStep = Math.max(S.maxStep || 0, 1); save(); } }
+
 // Returning from Google: ?google=connected|error keeps the done screen.
 if (new URLSearchParams(location.search).get("google") && S.submitted) { S.sender = "gmail"; }
 render();

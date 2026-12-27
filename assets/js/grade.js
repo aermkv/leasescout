@@ -15,8 +15,8 @@ const letter = (s) => LETTERS.find(([min]) => s >= min)[1];
 const VERDICT = { A: "Strong deal", B: "Good deal", C: "Average — room to push", D: "Below average", F: "Walk away or push hard" };
 
 function discountFindings(msrp, selling, F, A, add) {
-  if (msrp == null && selling != null) { F.push(["warn", `Selling price is ${money(selling)}, but there's no MSRP to compare it with.`]); A.push("The MSRP from the window sticker, so you can see the real discount."); return add(-12, true); }
-  if (selling == null) { F.push(["warn", "No selling price listed, so we can't tell how much is off MSRP."]); A.push("The selling price (on a lease, the capitalized cost) before any down payment or rebates."); return add(-12, true); }
+  if (msrp == null && selling != null) { F.push(["warn", `Selling price is ${money(selling)}, but there's no MSRP to compare it with.`]); A.push("The MSRP from the window sticker, so you can see the real discount."); return add(-18, true); }
+  if (selling == null) { F.push(["warn", "No selling price listed, so we can't tell how much is off MSRP."]); A.push("The selling price (on a lease, the capitalized cost) before any down payment or rebates."); return add(-18, true); }
   const d = (msrp - selling) / msrp;
   if (d < 0) { F.push(["bad", `Selling price is ${money(selling - msrp)} over MSRP (a market adjustment).`]); A.push("Drop the market adjustment; other dealers are quoting at or under MSRP."); return add(-25); }
   if (d >= 0.08) { F.push(["good", `${pct(d)} off MSRP (${money(msrp - selling)}). That's a strong discount.`]); return add(0); }
@@ -122,11 +122,13 @@ function discountMarket(comps, metrics, F) {
   F.push([metrics.discount >= m - 1 ? "good" : "warn", `${d.length === 1 ? "One real dealer quote on this model was" : `${d.length} real dealer quotes on this model were`} ${m}% off MSRP${d.length > 1 ? " (median)" : ""}; this one is ${metrics.discount}%.`]);
 }
 
+// A one-pay lease: everything is paid at signing, so there's no monthly payment to wait for.
+const onePay = (o) => { const das = num(o.das), msrp = num(o.msrp); return num(o.monthly) == null && das != null && (num(o.payments) === 0 || (msrp != null && das >= msrp * 0.25)); };
 export function gradeLease(o, comps) {
   o = deriveOffer(o).offer;
   const F = [], A = []; let score = 100, incomplete = false;
   const add = (n, inc) => { score += n; if (inc) incomplete = true; };
-  const msrp = num(o.msrp), selling = num(o.selling), term = num(o.term) || 36, monthly = num(o.monthly), dasIn = num(o.das), das = dasIn || 0;
+  const msrp = num(o.msrp), selling = num(o.selling), term = num(o.term) || 36, monthly = num(o.monthly) ?? (onePay(o) ? 0 : null), dasIn = num(o.das), das = dasIn || 0;
   let mf = num(o.mf); const apr = num(o.apr); if (mf == null && apr != null) mf = apr / 2400; if (mf != null && mf > 0.05) mf = mf / 2400; // someone typed an APR into MF
   const resPct = num(o.residual_pct), resAmt = num(o.residual_amt);
   const residual = resAmt != null ? resAmt : resPct != null && msrp != null ? msrp * resPct / 100 : null;
@@ -138,7 +140,8 @@ export function gradeLease(o, comps) {
   const total = monthly * after + das;
   const eff = total / term;
   metrics.effective = round(eff); metrics.total = Math.round(total); metrics.term = term;
-  F.push(["info", `Effective cost ${money(eff)}/mo: ${money(monthly)} × ${waived ? `${after} payments` : `${term} months`} plus ${money(das)} due at signing${waived ? ` over ${term} months` : firstIn && das ? " (first payment included)" : ""}, ${money(total)} in total.`]);
+  if (!monthly) F.push(["info", `One-pay lease: ${money(das)} up front works out to ${money(eff)}/mo over ${term} months.`]);
+  else F.push(["info", `Effective cost ${money(eff)}/mo: ${money(monthly)} × ${waived ? `${after} payments` : `${term} months`} plus ${money(das)} due at signing${waived ? ` over ${term} months` : firstIn && das ? " (first payment included)" : ""}, ${money(total)} in total.`]);
 
   if (dasIn == null) { F.push(["warn", "Due at signing isn't listed, so the real cost could be higher than this."]); A.push("The total due at signing, itemized."); add(-3, true); }
   if (msrp != null) {
@@ -199,14 +202,19 @@ export function gradeLease(o, comps) {
     if (gap > Math.max(800, expect * 0.04)) {
       F.push(["warn", `The payment is higher than its own numbers explain. They work out to about ${money(base)}/mo with every fee included, leaving about ${money(gap)} unaccounted for. Some may be registration or taxes; the rest could be add-ons or a higher rate.`]);
       A.push("An itemized worksheet: cap cost, every fee, taxes, money factor and residual."); add(-10);
+    } else if (gap < -Math.max(1000, expect * 0.08)) {
+      F.push(["warn", `The payment is about ${money(-gap)} lower over the lease than its own numbers explain (they work out to about ${money(base)}/mo). There may be a rebate you'd have to qualify for, or a cost that isn't listed.`]);
+      A.push("Written confirmation of this exact payment, with every rebate named and who qualifies for it."); add(-3);
     } else F.push(["good", "The payment matches its own numbers (selling price, money factor and residual)."]);
   }
 
   if (gaps >= 8) F.push(["info", `${gaps} points came off because the dealer left numbers out. The grade can go up once they send them.`]);
   score = Math.max(0, Math.min(100, Math.round(score)));
+  // Blanks alone don't make a fair price an F: the grade says "ask", not "walk away".
+  const vague = gaps >= 12 && score + gaps >= 70; if (vague && score < 60) score = 60;
   if (incomplete) score = Math.min(score, 74);
   const g = letter(score);
-  return { kind: "lease", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : VERDICT[g], metrics, findings: F, asks: A };
+  return { kind: "lease", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : vague && "CDF".includes(g) ? "Too vague to trust — get the missing numbers" : VERDICT[g], metrics, findings: F, asks: A };
 }
 
 export function gradeBuy(o, comps) {
@@ -217,9 +225,9 @@ export function gradeBuy(o, comps) {
   const metrics = {};
   if (otd == null && selling == null) return { kind: "buy", grade: null, score: null, incomplete: true, verdict: "Need a price to grade this", metrics, findings: [["warn", "No out-the-door or selling price yet."]], asks: ["A written out-the-door price with every fee and tax itemized."] };
 
-  discountFindings(msrp, selling, F, A, add);
-  if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1);
-  discountMarket(comps, metrics, F);
+  const used = o.used === true || o.used === "yes";
+  if (used) { F.push(["info", "Used car: this grades the fees, the rate and the math. It can't tell you whether the price is fair for this car, so check it against similar ones for sale."]); A.push("The vehicle history report, and time for your own mechanic to inspect it."); }
+  else { discountFindings(msrp, selling, F, A, add); if (msrp != null && selling != null) metrics.discount = round((msrp - selling) / msrp * 100, 1); discountMarket(comps, metrics, F); }
   salesFindings(comps, selling, F, A, (n) => add(n), metrics);
   if (rebates) F.push(["info", `${money(rebates)} in rebates or incentives applied.`]);
 
@@ -248,7 +256,8 @@ export function gradeBuy(o, comps) {
     else if (pre == null && apr > 9) { F.push(["warn", `${apr}% APR is high for strong credit; check a bank or credit union rate before signing.`]); add(-6); }
     else F.push(["info", `${apr}% APR${pre != null ? `, at or under your ${pre}% pre-approval` : ""}.`]);
     if (term && otd != null) {
-      const principal = otd - (num(o.down) || 0) - (num(o.trade_value) || 0);
+      const owed = num(o.trade_payoff) || 0, stated = num(o.amount_financed), principal = stated > 0 ? stated : otd - (num(o.down) || 0) - (num(o.trade_value) || 0) + owed;   // what's still owed on a trade goes into the new loan
+      if (owed > (num(o.trade_value) || 0)) { F.push(["warn", `You owe ${money(owed - (num(o.trade_value) || 0))} more on your trade than they're giving you, and it's going into this loan.`]); A.push("A better trade-in price. Get a second offer from CarMax or Carvana to compare."); }
       const r = apr / 1200;
       const pay = r ? principal * r / (1 - Math.pow(1 + r, -term)) : principal / term;
       metrics.payment = round(pay); metrics.interest = Math.round(pay * term - principal);
@@ -256,12 +265,13 @@ export function gradeBuy(o, comps) {
       const quoted = num(o.monthly);
       if (quoted != null && quoted > pay * 1.03 + 5) { F.push(["warn", `The quoted ${money(quoted)}/mo is more than these numbers explain (${money(pay)}). Something may be packed into the loan.`]); A.push("Show the payment math: amount financed, rate and term."); add(-8); }
     }
-  }
+  } else if (num(o.monthly) != null) { F.push(["warn", "There's a monthly payment but no interest rate. That's where hidden markup usually sits."]); A.push("The APR, loan length and amount financed, in writing."); add(-8); }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
   if (incomplete) score = Math.min(score, 74);
+  if (used) score = Math.min(score, 89);   // the price itself isn't judged, so never an A
   const g = letter(score);
-  return { kind: "buy", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : VERDICT[g], metrics, findings: F, asks: A };
+  return { kind: "buy", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : used && g === "B" ? "Clean terms — now check the price" : VERDICT[g], metrics, findings: F, asks: A };
 }
 
 // comps: recent offers on the same model, from api/_comps.js (optional).
@@ -291,7 +301,7 @@ export const rankValue = (g) => g ? (g.kind === "buy" ? g.metrics.otd ?? null : 
 
 // Offer fields the grader understands (used to sanitize input on the server).
 export const FIELDS = ["type", "msrp", "selling", "term", "miles", "monthly", "das", "first_in_das", "mf", "apr", "base_mf", "residual_pct", "residual_amt",
-  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "payments", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "preapproved_apr"];
+  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "payments", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "trade_payoff", "amount_financed", "used", "preapproved_apr"];
 export function cleanOffer(b) {
   const o = {};
   for (const k of FIELDS) {
@@ -299,7 +309,7 @@ export function cleanOffer(b) {
     if (v === undefined || v === null || v === "") continue;
     if (k === "type") o.type = v === "buy" ? "buy" : "lease";
     else if (k === "addon_names") o.addon_names = String(v).slice(0, 200);
-    else if (k === "first_in_das" || k === "tax_in_monthly" || k === "mf_derived") o[k] = v === true || v === "yes" || v === "true";
+    else if (k === "first_in_das" || k === "tax_in_monthly" || k === "mf_derived" || k === "used") o[k] = v === true || v === "yes" || v === "true";
     else { const n = num(v); if (n != null && Math.abs(n) < 1e7) o[k] = n; }
   }
   if (!o.type) o.type = "lease";

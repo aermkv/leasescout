@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Spec Scout — dealers compete, you don't</title>
-<meta name="description" content="Tell us the cars you're weighing. We get written lease and purchase quotes from dealers anywhere in the US, push back on marked-up rates and fees, and hand you one comparison.">
+<title>Spec Scout — get the car you want, with the price in writing</title>
+<meta name="description" content="Lease or buy a new car, or find one exact used car. A free AI tool that emails dealers for itemized quotes, pushes back on fees and grades every offer.">
 <meta name="theme-color" content="#0C0D0E">
-<meta property="og:title" content="Spec Scout — dealers compete, you don't">
-<meta property="og:description" content="A free AI tool that gets written lease and purchase quotes from car dealers, pushes back on fees and grades every offer. You approve each email.">
+<meta property="og:title" content="Get the car you want. Get the price in writing.">
+<meta property="og:description" content="Leases, purchases and exact used cars. Free AI emails the dealers, pushes back on fees and grades every offer. You approve each email.">
 <meta property="og:site_name" content="Spec Scout">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://specscout.io/assets/img/og.png">
@@ -81,7 +81,8 @@ section.band{padding:64px var(--pad);border-bottom:1px solid var(--line)}
 .tools .lead .dim{font-size:16px;color:#D6D6D2;max-width:40ch}
 .tools .lead .btn{margin-top:auto;background:var(--signal);border-color:var(--signal)}
 .tools .lead:hover .btn{background:#FF9C5C}
-@media (min-width:900px){.tools{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr)}.tools .lead{padding:32px;min-height:300px}}
+@media (min-width:900px){.tools{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr)}.tools .lead{padding:32px;min-height:300px;grid-row:span 2}.tools .wide{grid-column:span 2}}
+.points{list-style:none;margin:0;padding:0;display:grid;gap:14px}.points b{display:block;font-size:20px;line-height:1.25;font-weight:600}.points span{display:block;margin-top:4px;font-size:15px;line-height:1.5;color:#D6D6D2}
 footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:var(--faint)}
 </style>
 </head>
@@ -103,12 +104,15 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
   <video id="herovid" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
   <div class="hero-in">
     <div style="display:grid;gap:18px">
-      <div class="mono" style="color:#D6D6D2">Free AI tool · Leases and purchases · Nationwide</div>
+      <div class="mono" style="color:#D6D6D2">Lease · Buy · Find it used · Free</div>
       <h1 class="display">Dealers compete.<br>You don't.</h1>
     </div>
     <div class="side">
-      <p>Pick your cars. Spec Scout emails the dealers, gets itemized quotes in writing, pushes back on marked-up rates and fees, and grades every offer. You approve what goes out and read every word. Your email and phone number stay private.</p>
-      <a class="btn" href="/start/">Start a search <i class="arr" aria-hidden="true"></i></a>
+      <ul class="points">
+        <li><b>Get the car you want.</b><span>A new lease, a new purchase, or one exact used car, down to the options.</span></li>
+        <li><b>Get the best out-the-door price, in writing.</b><span>AI asks the dealers, pushes back on fees and marked-up rates, and grades every offer. You approve each email.</span></li>
+      </ul>
+      <a class="btn" href="/start?type=lease">Get lease quotes <i class="arr" aria-hidden="true"></i></a>
       <a class="btn ghost" href="/grade">Grade an offer you have <i class="arr" aria-hidden="true"></i></a>
     </div>
   </div>
@@ -116,11 +120,12 @@ footer{padding:36px var(--pad) 48px;display:grid;gap:16px;font-size:12px;color:v
 </section>
 
 <section class="band" id="tools">
-  <div class="head"><h2 class="h2">Where are you with it?</h2></div>
+  <div class="head"><h2 class="h2">What are you after?</h2></div>
   <div class="tools">
-    <a class="lead" href="/start"><span class="mono">Deals on new cars</span><b>Get quotes</b><span class="dim">Lease or buy. AI emails the dealers, grades each quote and drafts the pushback. You approve, or let it run.</span><span class="btn">Start a search <i class="arr" aria-hidden="true"></i></span></a>
-    <a href="/grade"><span class="mono faint">I have an offer</span><b>Grade it</b><span class="dim">Upload a photo or PDF of the dealer's numbers. You get a grade in seconds, the real monthly cost, and what to push back on.</span><span class="mono go">Grade an offer <i class="arr" aria-hidden="true"></i></span></a>
-    <a href="/find"><span class="mono faint">Precision Search</span><b>Find your exact spec</b><span class="dim">New, used or certified, down to the options. We check listings nationwide and ask for the out-the-door price.</span><span class="mono go">Open the car finder <i class="arr" aria-hidden="true"></i></span></a>
+    <a class="lead" href="/start?type=lease"><span class="mono">Any make, nationwide</span><b>Lease a new car</b><span class="dim">Every dealer is asked for the same term, miles and money down, with the selling price, money factor, residual and fees spelled out. Then the offers line up side by side.</span><span class="btn">Get lease quotes <i class="arr" aria-hidden="true"></i></span></a>
+    <a href="/start?type=buy"><span class="mono faint">Cash or financed</span><b>Buy a new car</b><span class="dim">Every dealer is asked for the full out-the-door price in writing: car, fees and tax.</span><span class="mono go">Get purchase quotes <i class="arr" aria-hidden="true"></i></span></a>
+    <a href="/find"><span class="mono faint">Used, certified or new</span><b>Find an exact car</b><span class="dim">The year, color, seats and packages you want. We check listings nationwide against your list.</span><span class="mono go">Open the car finder <i class="arr" aria-hidden="true"></i></span></a>
+    <a class="wide" href="/grade"><span class="mono faint">Already have an offer?</span><b>Grade it free in seconds</b><span class="dim">Upload a photo, PDF or text from the dealer. See the real cost, the fees that look marked up, and what to push back on. No account.</span><span class="mono go">Grade an offer <i class="arr" aria-hidden="true"></i></span></a>
   </div>
 </section>
 

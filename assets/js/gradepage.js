@@ -4,7 +4,7 @@ import { gradeOffer, compsHtml, money } from "./grade.js";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "specscout-grade-v1";
-const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", term: "36", miles: "10000" };
+const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", used: "no", term: "36", miles: "10000" };
 let S = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...blank }; } })();
 let comps = null, sales = null, salesCar = "", compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
 let reading = false, err = "", ai = null, paste = false; // ai: { from, notes, keys }
@@ -24,7 +24,7 @@ const BUY = [
   ["msrp", "MSRP", "From the window sticker"], ["selling", "Selling price", "The car's price before fees and tax"], ["rebates", "Rebates / incentives"],
   ["otd", "Out-the-door price", "Everything: fees, taxes, add-ons"], ["doc_fee", "Doc fee"], ["addons", "Dealer add-ons $"], ["addon_names", "Which add-ons?", "Optional", false, "text"],
   ["tax_rate", "Sales tax %", "Optional, sharpens the fee check"], ["apr", "Dealer APR %", "Leave blank if paying cash"], ["term", "Loan term (months)"],
-  ["down", "Down payment"], ["trade_value", "Trade-in value"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
+  ["down", "Down payment"], ["trade_value", "Trade-in value"], ["trade_payoff", "Still owed on your trade", "Optional"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
 ];
 const MAIN = { lease: ["car", "msrp", "selling", "monthly", "das", "term", "miles", "mf"], buy: ["car", "msrp", "selling", "otd", "tax_rate", "apr", "term"] };
 let more = false, example = false, copied = "";
@@ -93,6 +93,7 @@ function render() {
     ${uploadHtml()}
     ${ai ? "" : `<h2 class="h2" style="font-size:28px;margin:8px 0 14px">The numbers</h2>`}
     <div class="group">${chips("type", [["lease", "Lease"], ["buy", "Buy"]])}</div>
+    ${lease ? "" : `<div class="group">${chips("used", [["no", "New"], ["yes", "Used or certified"]])}</div>`}
     ${fieldsHtml(lease ? LEASE : BUY, lease ? "lease" : "buy")}
     ${lease ? `<div class="row2 group"><fieldset class="group" style="margin:0"><legend>Does due at signing include the first payment?</legend>${ai && ai.downOnly ? `<p class="hint">Your offer only lists cash down, so this one is worth asking the dealer.</p>` : ""}${chips("first_in_das", [["yes", "Yes"], ["no", "No"]])}</fieldset>
       <fieldset class="group" style="margin:0"><legend>Does the monthly include sales tax?</legend>${chips("tax_in_monthly", [["no", "No / not sure"], ["yes", "Yes"]])}${S.tax_in_monthly === "yes" ? field(["tax_rate", "Tax rate %", "e.g. 7"]) : ""}</fieldset></div>` : ""}
@@ -170,8 +171,8 @@ async function read(payload, from) {
     S = { ...blank, name: S.name, email: S.email, type: o.type === "buy" ? "buy" : "lease" };
     for (const [k, v] of Object.entries(o)) {
       if (k === "type") continue;
-      if (k === "first_in_das" || k === "tax_in_monthly") { S[k] = v ? "yes" : "no"; continue; }
-      S[k] = String(v); if (!["adj_cap", "mf_derived", "discount", "discount_pct"].includes(k)) keys.push(k);
+      if (k === "first_in_das" || k === "tax_in_monthly" || k === "used") { S[k] = v ? "yes" : "no"; continue; }
+      S[k] = String(v); if (!["adj_cap", "mf_derived", "discount", "discount_pct", "amount_financed"].includes(k)) keys.push(k);
     }
     if (o.apr != null && o.mf == null && S.type === "lease") { S.mf = String(o.apr); keys.push("mf"); }
     if (j.car) { S.car = j.car; keys.push("car"); }
@@ -193,6 +194,7 @@ document.addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k) return;
   S[k] = e.target.value;
   if (k === "mf" || k === "monthly") delete S.mf_derived;
+  if (["otd", "down", "trade_value", "trade_payoff"].includes(k)) delete S.amount_financed;
   if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
   save(); fixed(k); if (!example && gradeOffer(offer(), null).grade) ev("grade:result");
   if (!["car", "dealer"].includes(k)) paint();

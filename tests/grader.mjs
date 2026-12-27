@@ -40,6 +40,15 @@ ok("payment higher than its own numbers", said(g(lease, { monthly: 850 }), /high
 ok("dealer rate above pre-approval", g(buy, { apr: 8.9, preapproved_apr: 5.9, term: 60 }).findings.some(([l]) => l === "bad"));
 ok("loan payment padded", said(g(buy, { apr: 6, term: 60, monthly: 1100 }), /more than these numbers explain/));
 
+// Found in the December 27 test round, with offers read from photos and texts.
+{ const u = { type: "buy", used: true, selling: 27995, otd: 32228.7, tax_rate: 7, doc_fee: 899, addons: 695, apr: 9.74, term: 72, monthly: 494.61, down: 2000, trade_value: 9500, trade_payoff: 6200 }, r = gradeOffer(u);
+  ok("money owed on a trade is part of the loan", Math.abs(r.metrics.payment - 494.61) < 1.5 && !said(r, /packed into the loan/)); ok("the stated amount financed wins", Math.abs(gradeOffer({ ...u, trade_payoff: null, amount_financed: 26928.7 }).metrics.payment - 494.61) < 1.5);
+  ok("a used car isn't asked for a window sticker", !r.asks.some((x) => /MSRP/.test(x)) && !r.incomplete && said(r, /can't tell you whether the price is fair/)); ok("a used car is never an A", gradeOffer({ type: "buy", used: true, selling: 20000, otd: 21500 }).grade === "B"); ok("owing more than the trade is worth", said(gradeOffer({ ...u, trade_payoff: 12000 }), /\$2,500 more on your trade/)); }
+ok("one-pay lease", Math.abs(gradeOffer({ type: "lease", msrp: 53400, selling: 49900, das: 18950, term: 36, payments: 0, residual_pct: 52 }).metrics.effective - 18950 / 36) < 0.01); ok("an ordinary due at signing isn't a one-pay lease", gradeOffer({ type: "lease", msrp: 53400, das: 3999, term: 36 }).grade === null);
+ok("a payment too low for its own numbers", said(gradeOffer({ type: "lease", msrp: 49975, selling: 47475, term: 24, monthly: 329, das: 3499, apr: 3.12, residual_pct: 54, doc_fee: 85, rebates: 7500 }), /lower over the lease than its own numbers/));
+{ const r = gradeOffer({ type: "lease", msrp: 36470, monthly: 389, das: 2999, term: 36, tax_in_monthly: true }); ok("a bare text quote at a fair price isn't an F", r.grade === "D" && /missing numbers/.test(r.verdict)); }
+{ const L = (r) => "FDCBA".indexOf(r.grade); ok("hiding a weak discount never earns a better letter", L(g(without(lease, "selling"))) <= L(g(lease, { selling: lease.msrp * 0.99 }))); } ok("a payment with no rate", said(gradeOffer({ type: "buy", msrp: 40000, selling: 37000, otd: 40500, monthly: 780 }), /no interest rate/));
+
 // 5. Input from outside is cleaned, and odd input never crashes it.
 { const c = cleanOffer({ type: "x", monthly: "$689.50", evil: "<script>", msrp: "60,000", addon_names: "a".repeat(999) }); ok("clean", c.type === "lease" && c.monthly === 689.5 && c.msrp === 60000 && !("evil" in c) && c.addon_names.length === 200); }
 for (const o of [{}, { type: "buy" }, { type: "lease", monthly: 0 }, { type: "lease", monthly: 500, term: 0, msrp: 0 }, { type: "lease", monthly: -5, msrp: 1 }]) { const r = gradeOffer(cleanOffer(o)); ok("no NaN: " + JSON.stringify(o), !/NaN|undefined|Infinity/.test(JSON.stringify(r))); deriveOffer(o); }

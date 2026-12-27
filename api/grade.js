@@ -43,6 +43,9 @@ export const SCHEMA = {
     otd: { ...N, description: "Purchase: total out-the-door price" },
     down: { ...N, description: "Cash down, for a purchase, or for a lease that shows cash down instead of a total due at signing" },
     trade_value: { ...N, description: "Trade-in allowance" },
+    trade_payoff: { ...N, description: "Amount still owed on the trade-in (payoff, lien)" },
+    amount_financed: { ...N, description: "Purchase: amount financed / loan amount, if shown" },
+    used: { type: ["boolean", "null"], description: "True for a used or certified pre-owned car, false for new" },
     notes: { type: "array", items: { type: "string" }, description: "Up to 5 short, plain notes a buyer should know: fine print, conditional rebates, other payment options shown, numbers you were unsure of." }
   },
   required: ["is_offer", "kind", "type", "notes"]
@@ -58,6 +61,7 @@ Always answer by calling the record_offer tool exactly once, never with plain te
 - Dollar amounts as plain numbers (no $ or commas). Percentages as numbers (7.5 for 7.5%).
 - Dealer add-ons are things the dealer adds (coatings, etching, nitrogen, protection or appearance packages, theft devices), not factory options on the window sticker.
 - Notes: short, plain English, at most 5, only things that matter to the deal. Never include a person's or dealer's name, a VIN, a phone number or an address.
+- When a text or email says tax is included ("tax in", "tax is in there"), set tax_in_monthly true.
 - If there is cash down but no total due at signing, leave that out of the notes; the page already says so.`;
 
 const ipHash = (req) => crypto.createHash("sha256").update(String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() + (process.env.APP_SECRET || "")).digest("hex").slice(0, 24);
@@ -109,7 +113,7 @@ export default handle(async (req, res) => {
   }
   const x = out.input || {};
   if (x.kind === "graded_already") return send(res, 422, { error: "That looks like a page that already grades an offer, not the offer itself. Upload what the dealer sent you." });
-  if (!x.is_offer) return send(res, 422, { error: "That doesn't look like a dealer offer. A window sticker only shows the MSRP; we need the worksheet, buyer's order or the dealer's email with a price or payment." });
+  if (!x.is_offer) return send(res, 422, { error: "We couldn't find a dealer's price or payment in that. Upload the worksheet, buyer's order, or the email or text with the numbers. A window sticker alone isn't enough." });
 
   const raw = { ...x }; delete raw.is_offer; delete raw.kind; delete raw.notes; delete raw.car; delete raw.dealer;
   for (const k of Object.keys(raw)) if (raw[k] === null) delete raw[k];
