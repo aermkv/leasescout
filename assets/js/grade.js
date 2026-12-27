@@ -271,7 +271,7 @@ export function gradeBuy(o, comps) {
   if (incomplete) score = Math.min(score, 74);
   if (used) score = Math.min(score, 89);   // the price itself isn't judged, so never an A
   const g = letter(score);
-  return { kind: "buy", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : used && g === "B" ? "Clean terms — now check the price" : VERDICT[g], metrics, findings: F, asks: A };
+  return { kind: "buy", score, grade: g, incomplete, verdict: incomplete ? "Incomplete quote — ask for the missing numbers" : used && g === "B" ? (F.some(([l]) => l === "bad" || l === "warn") ? "Decent terms — fix the flagged items, then check the price" : "Clean terms — now check the price") : VERDICT[g], metrics, findings: F, asks: A };
 }
 
 // comps: recent offers on the same model, from api/_comps.js (optional).
