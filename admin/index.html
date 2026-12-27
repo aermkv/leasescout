@@ -72,8 +72,8 @@ const BUY_F = [["msrp", "MSRP"], ["selling", "Selling price"], ["rebates", "Reba
 const kept = { get: () => { try { return sessionStorage.getItem("ls-admin") || localStorage.getItem("ls-admin") || ""; } catch { return ""; } },
   set: (k, stay) => { try { sessionStorage.setItem("ls-admin", k); stay ? localStorage.setItem("ls-admin", k) : localStorage.removeItem("ls-admin"); } catch {} },
   clear: () => { try { sessionStorage.removeItem("ls-admin"); localStorage.removeItem("ls-admin"); } catch {} } };
-let key = kept.get(), data = null, tab = location.hash === "#approve" ? "approve" : "quotes", msg = "", ops = null, ag = null, sending = "";
-const edits = {}, skip = new Set();
+let key = kept.get(), data = null, tab = location.hash === "#approve" ? "approve" : "quotes", msg = "", ops = null, ag = null;
+const edits = {};
 const open = new Set();
 
 async function api(path, opts = {}) {
@@ -131,18 +131,18 @@ const waiting = () => ((ag && ag.messages) || []).filter((m) => m.status === "dr
 function approveTab() {
   if (!ag || !ag.ready) return `<p class="note">The dealer agent isn't switched on yet. Run the December 26 SQL in Supabase, then refresh.</p>`;
   const L = waiting(), top = `${ag.canRead ? "" : `<p class="note"><span>The agent can't read dealer replies yet. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Reconnect deals@ and allow reading <i class="arr" aria-hidden="true"></i></button></span></p>`}
-    <div class="row" style="margin-bottom:18px"><button class="btn ghost small" data-act="arun">Check now</button><span class="mono faint" id="arun">${ag.running ? "Running now" : ag.last ? "Last check " + when(ag.last) : "Hasn't run yet"}</span></div>`;
+    <div class="row" style="margin-bottom:18px"><button class="btn ghost small" data-act="arun">Check now</button><button class="btn ghost small" data-act="apause">${ag.paused ? "Resume sending" : "Pause all sending"}</button><span class="mono faint" id="arun">${ag.running ? "Running now" : ag.last ? "Last check " + when(ag.last) : "Hasn't run yet"}</span></div>`;
   return top + (L.length ? data.quotes.filter((q) => L.some((m) => m.request_id === q.id)).map((q) => {
-    const mine = L.filter((m) => m.request_id === q.id), t = isTest(q), n = mine.filter((m) => !skip.has(m.id)).length;
-    return `<section class="nbox" style="margin-bottom:18px"><h2>${esc(q.name)} · ${esc((q.cars || []).map(carLine).join("; "))}</h2>${t ? `<p class="note">This is a test request. You can read the drafts, but they can't be sent to dealers.</p>` : ""}
+    const mine = L.filter((m) => m.request_id === q.id), t = isTest(q);
+    return `<section class="nbox" style="margin-bottom:18px"><h2>${esc(q.name)} · ${esc((q.cars || []).map(carLine).join("; "))}</h2>${t ? `<p class="note">Test request: nothing here can reach a dealer.</p>` : ""}
       ${mine.map((m) => { const o = (q.offers || []).find((x) => x.id === m.offer_id) || {}, e = edits[m.id] || {}, last = ag.messages.filter((x) => x.offer_id === m.offer_id && x.direction === "in").pop(); return `<div class="of" data-mail="${m.id}" style="border-top:1px solid var(--line);padding-top:14px">
-        <div class="row"><label class="check" style="grid-template-columns:18px 1fr"><input type="checkbox" data-skip ${skip.has(m.id) ? "" : "checked"}><span><b>${esc(o.dealer)}</b> · ${esc(o.dealer_city || "")} · ${esc(o.car || "")}</span></label><span class="pill">${KIND[m.kind] || m.kind}</span>${badge(o.grade)}</div>
+        <div class="row"><label class="check" style="grid-template-columns:1fr"><span><b>${esc(o.dealer)}</b> · ${esc(o.dealer_city || "")} · ${esc(o.car || "")}</span></label><span class="pill">${KIND[m.kind] || m.kind}</span>${badge(o.grade)}</div>
         ${last ? `<details><summary class="faint" style="cursor:pointer;font-size:13px">What they wrote</summary><p style="white-space:pre-wrap;font-size:13px">${esc(last.body)}</p></details>` : ""}
         ${(m.flags || []).map((f) => `<p class="err" style="margin:0">Check this: ${esc(f)}</p>`).join("")}${m.error ? `<p class="err" style="margin:0">Didn't send: ${esc(m.error)}</p>` : ""}
-        <div class="ogrid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><label>To<input type="text" data-e="to" value="${esc(e.to ?? m.to_addr)}"></label><label>Subject<input type="text" data-e="subject" value="${esc(e.subject ?? m.subject)}"></label></div>
+        <div class="ogrid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><label>To<input type="text" readonly data-e="to" value="${esc(e.to ?? m.to_addr)}"></label><label>Subject<input type="text" readonly data-e="subject" value="${esc(e.subject ?? m.subject)}"></label></div>
         ${o.email_page && m.kind === "first" ? `<p style="margin:0;font-size:13px"><a class="link" href="${esc(o.email_page)}" target="_blank" rel="noopener noreferrer">Where we found this address <i class="arr out" aria-hidden="true"></i></a></p>` : ""}
-        <textarea data-e="body" aria-label="Email text" style="min-height:190px">${esc(e.body ?? m.body)}</textarea><div class="row"><button class="link" data-act="adrop" style="color:var(--err)">Discard</button></div></div>`; }).join("")}
-      <div class="row"><button class="btn" data-act="asend" data-rid="${q.id}" ${t || !n || sending ? "disabled" : ""}>${sending === q.id ? "Sending…" : `Approve and send ${n}`}</button><span class="mono faint saved"></span></div></section>`;
+        <textarea readonly data-e="body" aria-label="Email text" style="min-height:190px">${esc(e.body ?? m.body)}</textarea><div class="row"><button class="link" data-act="adrop" style="color:var(--err)">Discard</button></div></div>`; }).join("")}
+      <p class="faint">${(q.consent || {}).auto ? "Approve all is on: these go out by themselves, except flagged ones." : "The customer approves these on their page."}${q.view ? ` <a class="link" href="${esc(q.view)}" target="_blank" rel="noopener">Open their page <i class="arr out" aria-hidden="true"></i></a>` : ""}</p></section>`;
   }).join("") : `<p class="empty">Nothing waiting. New requests and dealer replies are checked every 5 minutes.</p>`);
 }
 function agentBox(q) {
@@ -170,7 +170,7 @@ function quoteCard(q) {
     ["Email", q.email], ["Phone", q.phone], ["Came from", q.source], ["Terms", terms],
     ["Credit", d.credit], ["Pre-approved APR", d.preapproved_apr ? d.preapproved_apr + "%" : ""], ["Incentives", d.incentives], ["No add-ons", d.no_addons ? "Yes" : ""], ["Trade owed", d.trade_owed],
     ["Area", `${q.zip} · ${q.radius_mi ? "within " + q.radius_mi + " mi" : "anywhere"}`], ["Timing", q.timing],
-    ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : "Spec Scout inbox, user cc'd"],
+    ["Sender", q.sender === "gmail" ? (q.gmail && !q.gmail.revoked ? "Their Gmail · " + q.gmail.google_email : "Gmail chosen, not connected yet") : (q.consent || {}).alias ? "Own address · " + q.consent.alias + "@specscout.io" : "Spec Scout inbox"],
     ["Voice", q.tone], ["Cars", (q.cars || []).map(carLine).join("\n")], ["Request id", q.id]]), extra);
 }
 function specCard(s) {
@@ -253,7 +253,7 @@ function render() {
   const opsBar = ops && ops.connected ? `<p class="mono faint" style="margin:0 0 14px">Alerts and confirmations send from ${esc(ops.email)} · ${ops.app === "ops" ? "private Google app" : "shared Google app"} · <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer;font-size:inherit">Reconnect</button></p>`
     : `<p class="note" style="margin:0 0 18px"><span>Email alerts are off. <button class="link" data-act="ops" style="background:none;border:0;padding:0;cursor:pointer">Connect deals@specscout.io <i class="arr" aria-hidden="true"></i></button> so new requests email you and users get a confirmation.</span></p>`;
   const t = (id, label, l) => `<button class="chip" data-tab="${id}" aria-pressed="${tab === id}">${label} · ${l.length}${fresh(l) ? ` (${fresh(l)} new)` : ""}</button>`;
-  app.innerHTML = opsBar + `<div class="tabs"><button class="chip" data-tab="approve" aria-pressed="${tab === "approve"}">To approve · ${waiting().length}</button>${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}<button class="chip" data-tab="numbers" aria-pressed="${tab === "numbers"}">Numbers</button>
+  app.innerHTML = opsBar + `<div class="tabs"><button class="chip" data-tab="approve" aria-pressed="${tab === "approve"}">Drafts · ${waiting().length}</button>${t("quotes", "Quote requests", lists.quotes)}${t("specs", "Finder requests", lists.specs)}${t("grades", "Grader", lists.grades)}<button class="chip" data-tab="numbers" aria-pressed="${tab === "numbers"}">Numbers</button>
     <button class="chip" data-act="reload">Refresh</button><button class="chip" data-act="out">Sign out</button><a class="chip" href="/r/demo" target="_blank" style="display:inline-flex;align-items:center;text-decoration:none">Example user page <i class="arr out" aria-hidden="true"></i></a></div>
     ${tab === "approve" ? approveTab() : tab === "numbers" ? numbers() : list.length ? list.map(tab === "quotes" ? quoteCard : tab === "specs" ? specCard : gradeCard).join("") : `<p class="empty">Nothing yet.</p>`}`;
 }
@@ -287,7 +287,6 @@ async function aiRead(f, payload) {
 }
 document.addEventListener("change", async (e) => {
   if (e.target.id === "showk") { $("#k").type = e.target.checked ? "text" : "password"; return; }
-  if (e.target.dataset.skip !== undefined) { const id = e.target.closest("[data-mail]").dataset.mail; e.target.checked ? skip.delete(id) : skip.add(id); render(); return; }
   if (e.target.dataset.act === "mytest") { try { e.target.checked ? localStorage.setItem("specscout-test", "1") : localStorage.removeItem("specscout-test"); } catch {} return; }
   if (e.target.dataset.x !== "ofile" || !e.target.files[0]) return;
   const file = e.target.files[0], f = e.target.closest("[data-oform]");
@@ -343,10 +342,9 @@ document.addEventListener("click", async (e) => {
       put(j.row); const again = [...document.querySelectorAll(".req")].find((x) => x.dataset.id === j.row.id); if (act === "mnotify" && again) again.querySelector(".nsent").textContent = "Sent";
     } catch (err) { if (!err.row) { out.textContent = err.message; return; } put(err.row); [...document.querySelectorAll(".req")].find((x) => x.dataset.id === err.row.id).querySelector(".nsent").textContent = err.message; }
   }
-  else if (t.dataset.act === "asend") {
-    const rid = t.dataset.rid, items = waiting().filter((m) => m.request_id === rid && !skip.has(m.id)).map((m) => ({ id: m.id, ...(edits[m.id] || {}) })); sending = rid; render();
-    let note = ""; try { const j = await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ send: items }) }), bad = j.results.filter((x) => !x.ok); note = `${j.results.length - bad.length} sent.${bad.length ? ` ${bad.length} didn't: ${bad[0].error}.` : ""}`; } catch (err) { note = "Didn't send: " + err.message; }
-    sending = ""; await load(); alert(note);
+  else if (t.dataset.act === "apause") {
+    if (!ag.paused && !confirm("Stop every dealer email, for everyone, until you resume?")) return;
+    try { await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ pause: !ag.paused }) }); await load(); } catch (err) { alert(err.message); }
   }
   else if (t.dataset.act === "adrop") { if (!confirm("Discard this email?")) return; try { await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ discard: t.closest("[data-mail]").dataset.mail }) }); await load(); } catch (err) { alert(err.message); } }
   else if (t.dataset.act === "arun" || t.dataset.act === "afind") {

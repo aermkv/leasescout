@@ -1,5 +1,5 @@
 import { MAKES, PHOTOS, FEATURES, COLORS, STATUS, STATUS_NOTE } from "./models.js";
-import { firstEmail } from "./firstmail.js";
+import { firstEmail, SIGN } from "./firstmail.js";
 import { GMAIL_ON } from "./flags.js";
 const GMAIL_TRY = new URLSearchParams(location.search).get("gmail") === "preview", GMAIL = GMAIL_ON || GMAIL_TRY;
 
@@ -251,30 +251,30 @@ function vSend() {
   const tone = TONES.find((t) => t.id === S.tone) || TONES[0];
   if (!GMAIL) S.sender = "scout";
   const senderCards = [
-    { id: "scout", tag: "Recommended", title: "Spec Scout sends it", body: "Sent in your name from our dedicated inbox, with your email copied on every thread. Nothing to connect." },
-    { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealer replies come to us, with you copied. Some dealers may hear from our inbox instead, so we can see which gets more replies." }
+    { id: "scout", tag: "Recommended", title: "Keep mine private", body: "Sent in your name from a Spec Scout address, so dealers never see your own. Replies show up on your page. Nothing to connect." },
+    { id: "gmail", tag: "Beta", title: "Send from my Gmail", body: "One click with Google. Send-only access: we can't read your inbox. Dealers see your Gmail address, and their replies show up on your page. Some may hear from a Spec Scout address instead, so we can see which gets more replies." }
   ];
-  return head(5, "Hand it off", "You hear from us once there are quotes worth comparing, not once per dealer.") + `
+  return head(5, "Almost there", "We write the emails. You approve what goes out, or press one button and let it run.") + `
   <div class="row2 group">
     <div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" data-k="name" value="${esc(S.name)}"></div>
     <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" inputmode="email" data-k="email" value="${esc(S.email)}"></div>
   </div>
   ${GMAIL ? `<fieldset class="group"><legend>Which address emails the dealers?</legend><div class="choices">
     ${senderCards.map((s) => `<button type="button" class="choice" style="min-height:130px" data-act="set" data-k="sender" data-v="${s.id}" aria-pressed="${S.sender === s.id}"><span class="mono">${s.tag}</span><span><span class="t" style="font-size:24px">${s.title}</span><br><span class="d">${s.body}</span></span></button>`).join("")}
-  </div></fieldset>` : `<div class="group"><b>We send the emails for you</b><p class="dim" style="margin:6px 0 0">In your name, from our dedicated inbox, with your email copied on every thread. Nothing to connect.</p></div>`}
+  </div></fieldset>` : `<div class="group"><b>Your email address and phone number stay private</b><p class="dim" style="margin:6px 0 0">Dealers see your name and a Spec Scout address. Every email and reply is on your page, word for word.</p></div>`}
   <fieldset class="group"><legend>How should the emails sound?</legend>
     <div class="chips">${TONES.map((t) => `<button type="button" class="chip" data-act="set" data-k="tone" data-v="${t.id}" aria-pressed="${S.tone === t.id}">${t.label}${t.id === "vary" ? " · recommended" : ""}</button>`).join("")}</div>
     <p class="dim" style="font-size:13px;max-width:60ch">${tone.note}</p>
   </fieldset>
   <div class="preview group" aria-label="Preview of a dealer email">
-    <div class="mono faint" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><span>Preview · what a dealer sees</span><span>From: ${esc(S.name || "you")} · Cc: you</span></div>
+    <div class="mono faint" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><span>Preview · what a dealer sees</span><span>From: ${esc(S.name || "you")} </span></div>
     <p>${esc(previewText())}</p>
-    <span class="sig">Sent with help from Spec Scout, my buying assistant. I'm copied on this thread.</span>
+    <span class="sig">${esc(SIGN)}</span>
   </div>
   <input class="hp sr" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
   <div class="group" style="gap:14px">
-    <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>You may request and negotiate written ${S.type === "buy" ? "price" : "lease"} quotes from dealers in my name.</span></label>
-    <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>An AI assistant drafts the emails and a person reviews every quote. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
+    <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>Spec Scout may draft emails to dealers in my name and send the ones I approve, or all of them if I switch that on.</span></label>
+    <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>AI writes the emails and reads the replies, and it can make mistakes. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Spec Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></span></label>
   </div>`;
 }
@@ -285,19 +285,19 @@ function vDone() {
   const g = params.get("google");
   let gmail = "";
   if (S.sender === "gmail") {
-    if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Most dealer emails will go out from your address, some from our inbox so we can compare, and replies will come to us with you copied.</p>`;
+    if (g === "connected" || r.gmailConnected) gmail = `<p class="note">✓ Gmail connected${r.gmailEmail ? " as " + esc(r.gmailEmail) : ""}. Most dealer emails will go out from your address, some from a Spec Scout one so we can compare. Replies show up on your page.</p>`;
     else gmail = `<div class="preview" style="gap:14px"><b>One more step: connect Gmail</b><p class="dim" style="white-space:normal">Google will ask to let Spec Scout <b>send email on your behalf</b>. We can't read your inbox. While we're in beta, Google shows an "unverified app" notice first: tap <b>Advanced</b>, then <b>Go to Spec Scout</b>.</p>
       ${g === "error" ? `<p class="err">That didn't go through. Try again, or switch to having Spec Scout send it.</p>` : ""}
       <a class="gbtn" href="${esc(r.connectUrl || "#")}"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</a>
       <button type="button" class="link" data-act="set" data-k="sender" data-v="scout">Have Spec Scout send it instead</button></div>`;
   }
   return `<div class="done"><div class="step-head"><div class="mono" style="color:var(--ok)">Request received${r.id ? " · " + esc(r.id.slice(0, 8)) : ""}</div><h1 id="step-title" tabindex="-1">You're in.</h1>
-    <p>We're finding dealers now. A person checks every email before it goes out, and we'll tell you when the first ones are sent.</p></div>
+    <p>We just emailed you a link to your page. Keep it: that link is how you approve what goes to dealers.</p></div>
     ${gmail}
     <ol class="timeline">
-      <li><span class="w">First</span><span><b>We find the dealers</b><br><span class="dim" style="font-size:14px">Dealers in range with your cars in stock, and the right person to ask at each one.</span></span></li>
-      <li><span class="w">Then</span><span><b>Dealers quote, we push back</b><br><span class="dim" style="font-size:14px">Missing numbers get chased. Marked-up rates and add-on fees get challenged with real competing quotes.</span></span></li>
-      <li><span class="w">Usually within a week</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or we keep negotiating.</span></span></li>
+      <li><span class="w">First</span><span><b>We find dealers and write the emails</b><br><span class="dim" style="font-size:14px">Dealers with your cars in stock, and the right person to ask at each one. Usually about 15 minutes.</span></span></li>
+      <li><span class="w">Then</span><span><b>You approve, dealers quote</b><br><span class="dim" style="font-size:14px">Send them one by one or approve all. We draft the pushback on missing numbers, marked-up rates and add-on fees.</span></span></li>
+      <li><span class="w">Usually within a week</span><span><b>You compare</b><br><span class="dim" style="font-size:14px">One side-by-side comparison. You pick a dealer, or keep pushing.</span></span></li>
     </ol>
     ${r.view ? `<div class="note" style="display:grid;gap:12px"><span>Your request has its own page: every dealer we contact, every offer and how each one grades. The link is in your confirmation email too.</span><a class="btn" href="${esc(r.view)}" style="justify-self:start">Track your request <i class="arr" aria-hidden="true"></i></a></div>` : ""}
     <button type="button" class="link" data-act="restart">Start another request</button></div>`;
@@ -312,7 +312,7 @@ function summaryRows() {
     [S.type === "buy" ? "Payment" : "Terms", termsLine(), 3],
     ["Extras", [S.credit && "Credit: " + S.credit.replace(/ \(.*/, ""), S.type === "buy" && S.pay !== "Cash" && S.apr && "Pre-approved " + S.apr + "%", S.incent.length && S.incent.length + " incentive" + (S.incent.length > 1 ? "s" : ""), S.noAddons && "No add-ons"].filter(Boolean).join(" · ") || "—", 3],
     ["Area", S.zip ? `${S.zip} · ${S.radius === "Anywhere" ? "anywhere in the US" : "within " + S.radius}` : "—", 3],
-    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Spec Scout, you copied", 4],
+    ["Sender", S.sender === "gmail" ? "Your Gmail (beta)" : "Private address", 4],
     ["Voice", (TONES.find((t) => t.id === S.tone) || TONES[0]).label, 4]
   ];
 }

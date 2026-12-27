@@ -1,7 +1,7 @@
 // /api/account — sign in with a code sent to your email; no password. GET lists your searches. POST { email } sends a code,
 // { email, code } signs in for 90 days, { stop: id } ends a search, { out: true } signs out.
 import crypto from "node:crypto";
-import { handle, send, readJson, db, sign, siteUrl, env, viewUrl, visitor } from "./_lib.js";
+import { handle, send, readJson, db, sign, siteUrl, env, ownUrl, visitor } from "./_lib.js";
 import { sendOps } from "./_mail.js";
 const DAYS = 90, NAME = "ss", same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const hash = (email, code) => sign(`code:${email}:${code}`), at = (ms) => encodeURIComponent(new Date(Date.now() - ms).toISOString());
@@ -13,8 +13,8 @@ export function whoIs(req) {
 const setCookie = (res, v, age) => res.setHeader("set-cookie", `${NAME}=${v}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`);
 const searches = async (email) => {
   const e = encodeURIComponent(email), [q, f] = await Promise.all([db(`requests?email=eq.${e}&select=id,created_at,status,deal_type,cars,offers(stage,grade,visible)&order=created_at.desc&limit=50`), db(`spec_requests?email=eq.${e}&select=id,created_at,status,make,model,trim&order=created_at.desc&limit=50`)]);
-  return [...q.map((r) => ({ id: r.id, kind: r.deal_type === "buy" ? "Buy" : "Lease", title: (r.cars || []).map((c) => [c.make, c.model === "Other" ? c.other : c.model].join(" ")).join(" vs. "), status: r.status, at: r.created_at, dealers: (r.offers || []).filter((o) => o.stage !== "planned" && o.visible).length, quotes: (r.offers || []).filter((o) => o.visible && o.grade && o.grade.grade).length, url: viewUrl(r.id) })),
-    ...f.map((r) => ({ id: r.id, kind: "Car search", title: [r.make, r.model, r.trim].filter(Boolean).join(" "), status: r.status, at: r.created_at, url: viewUrl(r.id) }))].sort((a, b) => (a.at < b.at ? 1 : -1));
+  return [...q.map((r) => ({ id: r.id, kind: r.deal_type === "buy" ? "Buy" : "Lease", title: (r.cars || []).map((c) => [c.make, c.model === "Other" ? c.other : c.model].join(" ")).join(" vs. "), status: r.status, at: r.created_at, dealers: (r.offers || []).filter((o) => o.stage !== "planned" && o.visible).length, quotes: (r.offers || []).filter((o) => o.visible && o.grade && o.grade.grade).length, url: ownUrl(r.id) })),
+    ...f.map((r) => ({ id: r.id, kind: "Car search", title: [r.make, r.model, r.trim].filter(Boolean).join(" "), status: r.status, at: r.created_at, url: ownUrl(r.id) }))].sort((a, b) => (a.at < b.at ? 1 : -1));
 };
 export default handle(async (req, res) => {
   const me = whoIs(req);

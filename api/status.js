@@ -1,6 +1,9 @@
 // GET /api/status?k=<id>.<token> — what the user sees on their request page (/r/<id>.<token>).
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
-import { handle, send, readJson, db, viewToken, siteUrl, env } from "./_lib.js";
+import { handle, send, readJson, db, viewToken, ownKey, siteUrl, env } from "./_lib.js";
+import { whoIs } from "./account.js";
+import { approve, autoSend, setConsent, withSign } from "./_agent.js";
+import { isTest } from "../assets/js/stats.js";
 import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
 import { photos } from "./_listings.js";
 import { factory, settle } from "./_options.js";
@@ -9,6 +12,9 @@ import { sendOps } from "./_mail.js";
 import { rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
 
+const eqs = (x, y) => { const a = Buffer.from(String(x || "")), b = Buffer.from(String(y || "")); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+// The person whose request it is: they have the key we emailed them, or they're signed in with that address.
+const isOwner = (req, r) => eqs(req.headers["x-own"], ownKey(r.id)) || (!!r.email && whoIs(req) === String(r.email).toLowerCase());
 const STAGES = ["new", "reviewing", "outreach", "comparing", "negotiating", "delivered", "closed"];
 export default handle(async (req, res) => {
   if (req.method !== "GET" && req.method !== "POST") return send(res, 405, { error: "Use GET or POST" });
@@ -17,6 +23,21 @@ export default handle(async (req, res) => {
   const m = k.match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/);
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
+  if (b && (b.approve || b.drop || typeof b.auto === "boolean")) {   // approving emails: the owner only
+    if (!/^application\/json/i.test(String(req.headers["content-type"] || ""))) return send(res, 415, { error: "Use JSON" });
+    const [r] = await db(`requests?id=eq.${m[1]}&select=*`); if (!r) return send(res, 404, { error: "We couldn't find that request." });
+    if (!isOwner(req, r)) return send(res, 403, { error: "Open the link we emailed you, or sign in, to approve emails." });
+    const mine = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,body`);
+    if (b.drop) { if (mine.some((x) => x.id === b.drop)) await db(`agent_messages?id=eq.${b.drop}&status=eq.draft`, { method: "PATCH", body: { status: "discarded" } }); return send(res, 200, { ok: true }); }
+    if (typeof b.auto === "boolean") { const consent = await setConsent(r.id, { auto: b.auto, auto_at: new Date().toISOString() }); return send(res, 200, { auto: b.auto, sent: b.auto ? await autoSend({ ...r, consent }) : 0 }); }
+    const items = [];
+    for (const x of (Array.isArray(b.approve) ? b.approve : []).slice(0, 30)) {
+      const d = mine.find((y) => x && y.id === x.id); if (!d) continue; const text = typeof x.body === "string" ? x.body.trim() : "";
+      if (text && text !== d.body) { if (text.length > 3000) return send(res, 422, { error: "Keep it under 3,000 characters." }); if (/https?:\/\/|www\./i.test(text)) return send(res, 422, { error: "Leave links out. Dealers' filters often block them." }); }
+      items.push({ id: d.id, ...(text ? { body: withSign(text) } : {}) });
+    }
+    return send(res, 200, { results: await approve(items) });
+  }
   if (b) {
     const load = async () => (await db(`spec_requests?id=eq.${m[1]}&select=*`))[0], s = await load(); if (!s) return send(res, 404, { error: "Not found" });
     const save = async (v) => { const results = typeof v === "function" ? v(book(await load())) : v; await db(`spec_requests?id=eq.${m[1]}`, { method: "PATCH", body: { results } }); return { ...s, results }; };
@@ -56,13 +77,16 @@ export default handle(async (req, res) => {
     if (pick === "yes" && !told && ops) await sendOps({ to: ops, replyTo: s.email, subject: `${s.name} is interested: ${c.car}`, text: `${s.name} <${s.email}>\n${c.car}${c.price ? " · $" + c.price.toLocaleString("en-US") : ""}\n${[c.dealer, c.city].filter(Boolean).join(", ")}\n${c.url}\n\nOut-the-door price wanted: ${s.wants_quote ? "yes" : "no"}\nOpen: ${siteUrl()}/admin/` });
     return send(res, 200, { ok: true });
   }
-  const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note`);
+  const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note,email,consent,is_test`);
   if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) { const g = await guides(s); return send(res, 200, publicFinder({ ...s, guides: g.have, learn: g.need, learning: g.busy })); } }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note&order=created_at.asc`);
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
   const pick = (o, keys) => Object.fromEntries(keys.map((x) => [x, o[x]]));
+  const own = isOwner(req, r), msgs = await db(`agent_messages?request_id=eq.${m[1]}&status=neq.discarded&select=id,offer_id,created_at,sent_at,direction,kind,status,subject,body,flags,error&order=created_at.asc&limit=300`).catch(() => []), waiting = msgs.filter((x) => x.status === "draft").length;
+  const names = own && msgs.length ? await db(`offers?request_id=eq.${m[1]}&select=id,dealer,dealer_city,car,email_page`) : [];
   send(res, 200, {
+    own, waiting, ...(own ? { mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, page: o.email_page }; }) } } : {}),
     request: { ...pick(r, ["created_at", "zip", "radius_mi", "deal_type", "deal", "months", "miles", "due_at_signing", "timing", "sender", "cars", "user_note"]),
       name: String(r.name || "").split(" ")[0], stage: Math.max(0, STAGES.indexOf(r.status)) },
     offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])), best: ranked[0] ? ranked[0].id : null

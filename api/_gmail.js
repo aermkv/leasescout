@@ -18,6 +18,11 @@ export async function sendAs(box, { name, to, cc, replyTo, subject, text, inRepl
   const raw = Buffer.from(`${head}\r\n\r\n${Buffer.from(String(text)).toString("base64").replace(/.{76}/g, "$&\r\n")}`).toString("base64url");
   return api(box.access, "messages/send", { method: "POST", body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) }) });
 }
+// An address of the shopper's own on our domain, e.g. sam.3f9a1c@specscout.io. Needs RESEND_API_KEY, and catch-all routing to deals@ for replies.
+export async function sendOwn({ name, address, to, replyTo, subject, text, inReplyTo }) {
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(20000), headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: `"${clean(name).replace(/["\\<>]/g, "")}" <${address}>`, to: [clean(to)], reply_to: clean(replyTo), subject: clean(subject), text, ...(inReplyTo ? { headers: { "In-Reply-To": clean(inReplyTo), References: clean(inReplyTo) } } : {}) }) }), j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(`Mail ${r.status}: ${clean(j.message).slice(0, 160)}`); return { id: "rs_" + j.id };
+}
 export const newest = async (access) => ((await api(access, "messages?maxResults=60&q=" + encodeURIComponent("in:anywhere -in:trash -from:me newer_than:10d"))).messages || []).map((m) => m.id);
 export const read = (access, id) => api(access, `messages/${id}?format=full`);
 export const attachment = async (access, id, a) => (await api(access, `messages/${id}/attachments/${a}`)).data.replace(/-/g, "+").replace(/_/g, "/");

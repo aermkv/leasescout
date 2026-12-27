@@ -8,8 +8,8 @@ const day = (d) => new Date(d).toLocaleDateString("en-US", { month: "short", day
 const STEPS = [
   ["Received", "We have your request."],
   ["Dealers chosen", "Dealers in your area with the car you want."],
-  ["Dealers contacted", "Every dealer gets the same itemized ask."],
-  ["Comparing & negotiating", "Quotes graded, and we push back on the numbers."],
+  ["Emails approved", "Every dealer gets the same itemized ask."],
+  ["Comparing & negotiating", "Quotes graded, and pushback drafted for you."],
   ["Best offers ready", "Pick one, or we keep pushing."]
 ];
 const STAGE_TO_STEP = [0, 1, 2, 3, 3, 4, 4]; // new reviewing outreach comparing negotiating delivered closed
@@ -19,14 +19,14 @@ function demo() {
   const o = (x) => ({ ...x, grade: gradeOffer(x.offer) });
   const offers = [
     o({ id: "a", dealer: "Bayshore BMW", dealer_city: "Miami, FL", car: "2027 BMW X5 xDrive40i", stage: "negotiating", updated_at: "2026-12-19T15:00:00Z",
-      note: "We've sent them Coral Way Audi's numbers and asked them to beat $812/mo effective.",
+      note: "Sent them the $812/mo Q7 quote and asked them to beat it.",
       offer: { type: "lease", msrp: 72450, selling: 66900, term: 36, miles: 10000, monthly: 879, das: 879, mf: 0.00215, residual_pct: 57, acq_fee: 995, doc_fee: 999, addons: 0, tax_in_monthly: "yes" } }),
     o({ id: "b", dealer: "Coral Way Audi", dealer_city: "Coral Gables, FL", car: "2027 Audi Q7 45 TFSI Premium Plus", stage: "quoted", updated_at: "2026-12-19T13:00:00Z",
       offer: { type: "lease", msrp: 68200, selling: 63100, term: 36, miles: 10000, monthly: 812, das: 812, mf: 0.0018, residual_pct: 55, acq_fee: 1095, doc_fee: 899, addons: 0, tax_in_monthly: "yes" } }),
     o({ id: "c", dealer: "North Dade BMW", dealer_city: "Aventura, FL", car: "2027 BMW X5 xDrive40i", stage: "quoted", updated_at: "2026-12-18T21:00:00Z",
-      note: "Added a $895 ceramic coating and a marked-up rate. We've asked them to remove both.",
+      note: "Added a $895 ceramic coating and a marked-up rate. The email below asks them to remove both.",
       offer: { type: "lease", msrp: 71900, selling: 69400, term: 36, miles: 10000, monthly: 949, das: 2500, mf: 0.0026, residual_pct: 57, acq_fee: 1295, doc_fee: 999, addons: 895, tax_in_monthly: "yes", addon_names: "Ceramic coating" } }),
-    { id: "d", dealer: "Gulf Coast Audi", dealer_city: "Fort Lauderdale, FL", car: "2027 Audi Q7 45 TFSI Premium Plus", stage: "replied", note: "Asked us to come in. We've asked for numbers by email instead.", updated_at: "2026-12-18T18:00:00Z" },
+    { id: "d", dealer: "Gulf Coast Audi", dealer_city: "Fort Lauderdale, FL", car: "2027 Audi Q7 45 TFSI Premium Plus", stage: "replied", note: "Asked you to come in. We asked for numbers by email instead.", updated_at: "2026-12-18T18:00:00Z" },
     { id: "e", dealer: "Palm Beach BMW", dealer_city: "West Palm Beach, FL", car: "2027 BMW X5 xDrive40i", stage: "contacted", updated_at: "2026-12-17T16:00:00Z" },
     { id: "f", dealer: "Biscayne Audi", dealer_city: "North Miami, FL", car: "2027 Audi Q7 45 TFSI Premium Plus", stage: "contacted", updated_at: "2026-12-17T16:00:00Z" }
   ];
@@ -36,17 +36,57 @@ function demo() {
     request: { name: "Sam", created_at: "2026-12-16T14:00:00Z", stage: 4, deal_type: "lease", zip: "33141", radius_mi: 50, months: 36, miles: "10,000", due_at_signing: "$0",
       deal: { terms: [36, 39], promoted_term: true, credit: "Excellent (740+)", no_addons: true, incentives: ["I own this brand now"] }, sender: "scout",
       cars: [{ make: "BMW", model: "X5", trim: "xDrive40i", pkgs: ["Premium Package"], feats: ["Ventilated seats", "360° camera"] }, { make: "Audi", model: "Q7", trim: "45 TFSI Premium Plus", feats: ["Third row"] }],
-      user_note: "Coral Way Audi's Q7 is in front at $812/mo with nothing down beyond the first payment. We've sent those numbers to Bayshore BMW and asked them to beat it on the X5. Expect an update by Tuesday. Nothing to do on your end." },
-    offers, best: ranked[0] && ranked[0].id
+      user_note: "Coral Way Audi's Q7 is in front at $812/mo with nothing down beyond the first payment. Bayshore BMW has those numbers and has been asked to beat them on the X5. One pushback email is waiting for your OK below." },
+    offers, best: ranked[0] && ranked[0].id, own: true,
+    mail: { auto: false, test: false, messages: [
+      { id: "m1", offer_id: "c", direction: "out", kind: "press", status: "draft", dealer: "North Dade BMW", city: "Aventura, FL", subject: "Re: 2027 BMW X5 lease quote", flags: [], body: "Hi,\nThanks for sending the numbers. I have a written quote on a comparable X5 at $879 a month with $879 due at signing. Could you take off the $895 ceramic coating and use the base money factor? If that gets you close, I'd like to keep talking.\nThanks,\nSam\n\nSent with Spec Scout, the software I use to compare written quotes. I see every reply." },
+      { id: "m2", offer_id: "d", direction: "out", kind: "first", status: "sent", at: "2026-12-17T15:00:00Z", subject: "2027 Audi Q7 lease quote", body: "Hi there,\nI'm comparing written lease quotes on the 2027 Audi Q7: 36 or 39 months, 10,000 miles a year, $0 due at signing. Please include the selling price, money factor and each fee.\nThank you,\nSam" },
+      { id: "m3", offer_id: "d", direction: "in", kind: "dealer", status: "received", at: "2026-12-18T18:00:00Z", subject: "Re: 2027 Audi Q7 lease quote", body: "Hi Sam, best way to get our lowest price is to stop by. When can you come in?" },
+      { id: "m4", offer_id: "d", direction: "out", kind: "reply", status: "sent", at: "2026-12-18T19:00:00Z", subject: "Re: 2027 Audi Q7 lease quote", body: "Happy to come in once the numbers are in writing. Could you send the selling price, money factor and fees by email?\nThanks,\nSam" }] }
   };
 }
 
+// The owner's key arrives in the emailed link (#k=…). It stays in this browser and isn't left in the address bar.
+let KEY = "", OWN = "", DATA = null, said = ""; const typed = {};
+const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
+function ownKey(id) {
+  const h = (location.hash.match(/k=([\w-]{32})/) || [])[1]; try { if (h) localStorage.setItem("ss-own-" + id, h); OWN = h || localStorage.getItem("ss-own-" + id) || ""; } catch { OWN = h || ""; }
+  if (h) history.replaceState(null, "", location.pathname + location.search);
+}
+async function act(body, done) {
+  if (DATA.demo) { said = "This is an example, so nothing is sent."; return render(DATA); }
+  said = "Working…"; render(DATA);
+  try {
+    const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json", "x-own": OWN }, body: JSON.stringify({ k: KEY, ...body }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't work. Try again in a minute.");
+    said = done(j); await load();
+  } catch (e) { said = e.message; render(DATA); }
+}
+const sentLine = (j) => { const l = j.results || [], ok = l.filter((x) => x.ok).length, bad = l.find((x) => !x.ok); return `${ok ? `${ok} email${ok > 1 ? "s" : ""} sent.` : ""}${bad ? ` ${l.length - ok} not sent: ${bad.error}.` : ""}`.trim() || "Nothing to send."; };
+function mailbox(d) {
+  const m = d.mail;
+  if (!m) return d.waiting ? `<aside class="note-us"><div class="mono">Waiting for approval</div><p>${d.waiting} email${d.waiting > 1 ? "s are" : " is"} ready to go to dealers. To approve, open the link we emailed you or <a class="link" href="/account">sign in</a>.</p></aside>` : "";
+  const l = m.messages.filter((x) => x.status === "draft"), clear = l.filter((x) => !(x.flags || []).length), first = l.some((x) => x.kind === "first");
+  if (m.closed) return "";
+  return `<section class="sec mail" id="mail"><div class="sec-h"><h2 class="h2">${l.length ? `${l.length} email${l.length > 1 ? "s" : ""} for you to approve` : m.auto ? "Sending by itself" : "Nothing to approve"}</h2>
+    <p class="dim">${l.length ? `Read ${l.length > 1 ? "them" : "it"}, change anything you like, then send. Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
+    ${m.test ? `<p class="note">This is a test request, so nothing here reaches a dealer.</p>` : ""}
+    <div class="row mailbar">${clear.length && !m.auto ? `<button type="button" class="btn" data-go="all">Approve and send ${clear.length} <i class="arr" aria-hidden="true"></i></button>` : ""}<button type="button" class="btn ghost" data-go="auto" aria-pressed="${m.auto}">${m.auto ? "Ask me first again" : "Approve all from now on"}</button></div>
+    <p class="dim fine">${m.auto ? "On: approve all from now on." : "“Approve all from now on” sends these and later replies without asking. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time."}</p>
+    <p class="say" role="status">${esc(said)}</p>
+    ${l.map((x) => `<details class="why" data-m="${x.id}" ${l.length === 1 || (x.flags || []).length || typed[x.id] != null ? "open" : ""}><summary><span class="pill">${KIND[x.kind] || "Email"}</span><span><b>${esc(x.dealer || "Dealer")}</b>${x.city ? " · " + esc(x.city) : ""}</span><span class="mono faint">Read</span></summary>
+      <div class="draft">${(x.flags || []).map((f) => `<p class="warnline">Check first: ${esc(/search result/.test(f) ? "we found this address in a search result, not on the dealer's own page" : f)}.${x.page && /search result/.test(f) ? ` <a class="link" href="${esc(x.page)}" target="_blank" rel="noopener noreferrer">See where</a>` : ""}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
+        <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
+        <div class="row"><button type="button" class="btn small" data-go="one">Send this one</button><button type="button" class="link" data-go="drop">Don't send</button></div></div></details>`).join("")}</section>`;
+}
+// Every word both ways, under each dealer.
+const thread = (d, o) => { const l = d.mail ? d.mail.messages.filter((x) => x.offer_id === o.id && ["sent", "received"].includes(x.status)) : []; return l.length ? `<details class="thread"><summary>Read the conversation · ${l.length}</summary>${l.map((x) => `<div class="msg ${x.direction}"><p class="mono faint">${x.direction === "in" ? esc(o.dealer) : "You, via Spec Scout"} · ${day(x.at)}</p><p>${esc(x.body)}</p></div>`).join("")}</details>` : ""; };
+
 async function load() {
   const k = decodeURIComponent(location.pathname.replace(/^\/r\/?/, "").replace(/\/$/, "")) || new URLSearchParams(location.search).get("k") || "";
-  if (!k || k === "demo") return render(demo());
+  KEY = k; if (!k || k === "demo") return render(demo()); ownKey(k.split(".")[0]);
   if (k === "finder-demo") return renderFinder(finderDemo(), k);
   try {
-    const r = await fetch("/api/status?k=" + encodeURIComponent(k));
+    const r = await fetch("/api/status?k=" + encodeURIComponent(k), { headers: OWN ? { "x-own": OWN } : {} });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Couldn't load this request.");
     j.kind === "finder" ? renderFinder(j, k) : render(j);
@@ -66,8 +106,9 @@ function headline(d, quoted) {
     if (quoted.length === 1) return `Your first offer: ${money(v)}${isBuy(d) ? " out the door" : "/mo"}.`;
     return `${quoted.length} offer${quoted.length > 1 ? "s" : ""} in. Best so far: ${money(v)}${isBuy(d) ? " out the door" : "/mo"}.`;
   }
+  if (!d.offers.length && d.waiting) return `${d.waiting} dealer email${d.waiting > 1 ? "s are" : " is"} ready.`;
   if (d.offers.length) return `${d.offers.length} dealer${d.offers.length > 1 ? "s" : ""} contacted. Quotes are on the way.`;
-  return st <= 1 ? "We're finding dealers with your car." : "Dealers are being contacted.";
+  return st <= 1 ? "We're finding dealers with your car." : "Your emails are ready.";
 }
 
 function gradeBadge(g, big) {
@@ -125,6 +166,7 @@ function why(o) {
 }
 
 function render(d) {
+  DATA = d;
   const r = d.request, st = STAGE_TO_STEP[r.stage] || 0, buy = isBuy(d);
   const quoted = d.offers.filter((o) => o.grade && o.grade.grade && o.stage !== "passed").sort((a, b) => (rankValue(a.grade) ?? 1e9) - (rankValue(b.grade) ?? 1e9));
   const deal = r.deal || {};
@@ -139,10 +181,11 @@ function render(d) {
   </section>
   <ol class="track" aria-label="Progress">${STEPS.map(([t, s], i) => `<li class="${i < st ? "done" : i === st ? "cur" : ""}"${i === st ? ' aria-current="step"' : ""}><span class="dot" aria-hidden="true"></span><b>${t}</b><span>${s}</span></li>`).join("")}</ol>
   ${r.user_note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(r.user_note)}</p></aside>` : ""}
+  ${mailbox(d)}
   ${quoted.length ? `<section class="sec${quoted.length > 1 ? "" : " solo"}"><div class="sec-h"><h2 class="h2">${quoted.length > 1 ? "Offers, side by side" : "Your first offer"}</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee. ${quoted.length > 1 ? "" : "More will line up beside this one as dealers reply. "}Open the grade below to see why.</p></div>
     ${compareTable(d, quoted)}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
-  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${d.offers.length} contacted so far. Each one got the same itemized ask.` : "We'll list each dealer here as we reach out."}</p></div>
-    ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">No dealers yet.</p>`}</section>
+  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${d.offers.length} contacted so far. Each one got the same itemized ask.` : "Every dealer you email, with the full conversation."}</p></div>
+    ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div>
     <dl class="ask">
       ${(r.cars || []).map((c) => `<div><dt>${esc(c.make)}</dt><dd><b>${esc(carName(c))}</b>${[c.pkgs && c.pkgs.length && "Packages: " + c.pkgs.join(", "), c.feats && c.feats.length && "Must have: " + c.feats.join(", "), c.out && c.out.length && "Not " + c.out.join(", ")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>`).join("")}
@@ -153,4 +196,12 @@ function render(d) {
   <footer class="foot"><p>Questions or changes? Reply to any of our emails, or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>. Nothing is signed or committed without you.</p>
     <p><a class="link" href="/grade">Have a written offer from somewhere else? Grade it <i class="arr" aria-hidden="true"></i></a></p></footer>`;
 }
+document.addEventListener("input", (e) => { const m = e.target.closest("[data-m]"); if (m && e.target.matches("textarea")) typed[m.dataset.m] = e.target.value; });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]"); if (!b || said === "Working…") return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = DATA.mail.messages.filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
+  if (go === "all") act({ approve: l.filter((x) => !(x.flags || []).length).map(item) }, sentLine);
+  if (go === "one") act({ approve: l.filter((x) => x.id === id).map(item) }, sentLine);
+  if (go === "drop") act({ drop: id }, () => "Removed. It won't be sent.");
+  if (go === "auto") act({ auto: !DATA.mail.auto }, (j) => j.auto ? `On.${j.sent ? ` ${j.sent} sent just now.` : ""} You can switch it off here any time.` : "Off. We'll ask before each email.");
+});
 load();

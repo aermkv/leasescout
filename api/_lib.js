@@ -75,6 +75,10 @@ export async function tooMany(table, email, perDay = 5) {
 export const viewToken = (id) => sign("view:" + id);
 export const viewUrl = (id) => `${siteUrl()}/r/${id}.${viewToken(id)}`;
 
+// The same page with the key that lets its owner approve emails. Only ever sent to their inbox, so using it proves the address is theirs.
+export const ownKey = (id) => sign("own:" + id);
+export const ownUrl = (id) => `${viewUrl(id)}#k=${ownKey(id)}`;
+
 // Short HMAC tokens tie a browser to the request it created (for Gmail connect and sender changes).
 export const sign = (value) => crypto.createHmac("sha256", env("APP_SECRET")).update(String(value)).digest("base64url").slice(0, 32);
 export const verify = (value, token) => {
