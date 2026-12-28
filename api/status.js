@@ -2,7 +2,7 @@
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, ownKey, siteUrl, env } from "./_lib.js";
 import { whoIs } from "./account.js";
-import { approve, autoSend, setConsent, withSign, trust } from "./_agent.js";
+import { approve, autoSend, setConsent, withSign, trust, redo } from "./_agent.js";
 import { isTest } from "../assets/js/stats.js";
 import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
 import { photos } from "./_listings.js";
@@ -23,11 +23,12 @@ export default handle(async (req, res) => {
   const m = k.match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/);
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
-  if (b && (b.approve || b.drop || typeof b.auto === "boolean")) {   // approving emails: the owner only
+  if (b && (b.approve || b.drop || b.redo || typeof b.auto === "boolean")) {   // approving emails: the owner only
     if (!/^application\/json/i.test(String(req.headers["content-type"] || ""))) return send(res, 415, { error: "Use JSON" });
     const [r] = await db(`requests?id=eq.${m[1]}&select=*`); if (!r) return send(res, 404, { error: "We couldn't find that request." });
     if (!isOwner(req, r)) return send(res, 403, { error: "Open the link we emailed you, or sign in, to approve emails." });
     const mine = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,body`);
+    if (b.redo) { if (!mine.some((x) => x.id === b.redo)) return send(res, 404, { error: "We couldn't find that email." }); const x = await redo(b.redo, String(b.note || "").trim().slice(0, 500)); return send(res, x.error ? 400 : 200, x); }
     if (b.drop) { if (mine.some((x) => x.id === b.drop)) await db(`agent_messages?id=eq.${b.drop}&status=eq.draft`, { method: "PATCH", body: { status: "discarded" } }); return send(res, 200, { ok: true }); }
     if (typeof b.auto === "boolean") { const consent = await setConsent(r.id, { auto: b.auto, auto_at: new Date().toISOString() }); return send(res, 200, { auto: b.auto, sent: b.auto ? await autoSend({ ...r, consent }) : 0 }); }
     const items = [];

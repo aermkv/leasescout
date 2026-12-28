@@ -19,7 +19,8 @@ export function firstEmail(x) {
       : t === "business" ? `Hi there,\nI'm comparing written lease quotes on the ${car}${stock}: ${l.length ? andList(l, "or") + " months" : "your best promoted term"}, ${x.miles} miles a year, ${x.down} due at signing${x.zip ? ", ZIP " + x.zip : ""}${promo}. Please include the selling price, money factor and each fee.\nThank you,\n${n}`
       : `Hi there, hope your week's going well.\nI'm looking at the ${car}${stock} and getting a few written quotes before I decide. Could you put together your best ${terms} lease with ${x.down} due at signing${promo}? Itemized would be great.\nThanks,\n${n}`;
   }
-  const lines = base.split("\n"), ex = [], inc = x.incent || [];
+  const lines = base.split("\n"), ex = [], inc = x.incent || [], c = x.car || {}, must = [...(c.feats || []), ...(c.pkgs || [])];
+  if (must.length) ex.push(`It needs to have ${andList(must, "and")}.`); if ((c.out || []).length) ex.push(`Any color except ${andList(c.out.map((v) => v.toLowerCase()), "or")}.`);
   if (x.type === "buy" && x.pay !== "Cash" && /\d/.test(x.apr || "")) ex.push(x.pay === "My own loan" ? `I'm pre-approved at ${x.apr}% APR.` : `I'm pre-approved at ${x.apr}% APR, so please beat that if you can.`);
   if (inc.length) ex.push(`I may qualify for ${inc.map((i) => ({ "Military / veteran": "military", "Recent college grad": "recent-grad", "First responder": "first-responder", "I own this brand now": "loyalty", "I own another brand": "conquest", "Costco / USAA / AAA member": "member" }[i] || i)).join(", ").replace(/, ([^,]*)$/, " and $1")} incentives; please include any that apply.`);
   if (x.type === "buy" && x.trade) ex.push(`Please price the trade separately${x.tradeOwed ? ` (about ${x.tradeOwed} owed)` : ""}.`);

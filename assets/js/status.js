@@ -60,7 +60,7 @@ function ownKey(id) {
 }
 async function act(body, done) {
   if (DATA.demo) { said = "This is an example, so nothing is sent."; return render(DATA); }
-  said = "Working…"; render(DATA);
+  said = body.redo ? "Rewriting. This can take a minute…" : "Working…"; render(DATA);
   try {
     const r = await fetch("/api/status", { method: "POST", headers: { "content-type": "application/json", "x-own": OWN }, body: JSON.stringify({ k: KEY, ...body }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "That didn't work. Try again in a minute.");
     said = done(j); await load();
@@ -69,10 +69,13 @@ async function act(body, done) {
 const sentLine = (j) => { const l = j.results || [], ok = l.filter((x) => x.ok).length, bad = l.find((x) => !x.ok); return `${ok ? `${ok} email${ok > 1 ? "s" : ""} sent.` : ""}${bad ? ` ${l.length - ok} not sent: ${bad.error}.` : ""}`.trim() || "Nothing to send."; };
 const where = (x) => (x.page ? ` <a href="${esc(x.page)}" target="_blank" rel="noopener noreferrer">See where we found it</a>` : "");
 const group = (name, n, text, list) => (n ? `<div class="grp"><h3>${name} <span>${n}</span></h3><p class="dim">${text}</p>${list.map(card).join("")}</div>` : "");
+// What the dealer said, right above the answer to it.
+const theirs = (x) => { const m = DATA.mail.messages.filter((y) => y.offer_id === x.offer_id && y.direction === "in" && y.body).pop(); return m ? `<div class="msg in"><p class="mono faint">${esc(x.dealer || "Dealer")} · ${day(m.at)}</p><p>${esc(m.body)}</p></div>` : ""; };
 const card = (x) => { const l = drafts(DATA); return `<div class="dm${on(x) ? "" : " off"}" data-m="${x.id}"><label class="sw"><span class="mono">${on(x) ? "Send" : "Off"}</span><input type="checkbox" role="switch" data-pick ${on(x) ? "checked" : ""} aria-label="Send the email to ${esc(x.dealer || "this dealer")}"><i aria-hidden="true"></i></label>
       <details class="why" ${shown[x.id] ?? (l.length === 1 || wording(x).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}${x.addr === "other" ? `<span class="warnline">This address may be shared by a group of dealers or belong to someone else. Make sure it's right.${where(x)}</span>` : x.addr === "domain" ? `<span class="okline">Address is at the dealer's own domain.${where(x)}</span>` : x.addr === "name" ? `<span class="okline">Address matches the dealer's name.${where(x)}</span>` : x.addr === "site" ? `<span class="okline">Address confirmed on the dealer's site</span>` : ""}</summary>
-      <div class="draft">${wording(x).map((f) => `<p class="warnline">Check first: ${esc(f)}.</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
+      <div class="draft">${theirs(x)}${wording(x).map((f) => `<p class="warnline">Check first: ${esc(f)}${/[.?!]$/.test(f) ? "" : "."}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
+        ${x.kind !== "first" ? `<div class="redo"><label class="mono faint" for="n-${x.id}">Not right? Say what to change</label><div><input id="n-${x.id}" type="text" maxlength="500" placeholder="Answer about colors, ask for the closest trim"><button type="button" class="btn small ghost" data-go="redo">Rewrite</button></div></div>` : ""}
         <button type="button" class="link" data-go="drop">Delete this draft</button></div></details></div>`; };
 function mailbox(d) {
   const m = d.mail;
@@ -214,8 +217,9 @@ document.addEventListener("change", (e) => {
   picks[m.dataset.m] = y; m.classList.toggle("off", !y); m.querySelector(".sw .mono").textContent = y ? "Send" : "Off"; b.disabled = !drafts(DATA).some(on); b.firstElementChild.textContent = sendLabel(DATA);
 });
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-go]"); if (!b || said === "Working…") return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = DATA.mail.messages.filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
+  const b = e.target.closest("[data-go]"); if (!b || /…$/.test(said)) return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = DATA.mail.messages.filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
   if (go === "send") act({ approve: l.filter(on).map(item) }, sentLine);
+  if (go === "redo") { const note = box.querySelector(".redo input").value.trim(); if (!note) { box.querySelector(".redo input").focus(); return; } shown[id] = true; act({ redo: id, note }, () => { delete typed[id]; delete picks[id]; return "Rewritten. Give it a read."; }); return; }
   if (go === "drop") act({ drop: id }, () => "Deleted. It won't be sent.");
   if (go === "auto") act({ auto: !DATA.mail.auto }, (j) => j.auto ? `On.${j.sent ? ` ${j.sent} sent just now.` : ""} You can switch it off here any time.` : "Off. We'll ask before each email.");
 });
