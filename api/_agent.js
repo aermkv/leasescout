@@ -246,7 +246,8 @@ async function byAlias(m) {
 const CRM = /(^|\.)(eleadtrack|eleadcrm|vinsolutions|motosnap|dealersocket|drivecentric|driveitnow|tekioncloud|tekion|dealerinspire|promaxunlimited|momentumcrm|activix|leadconnectorhq|cdk|cdkglobal)\.[a-z.]+$/i;
 async function bySender(m) {
   const at = m.from.split("@")[1] || "", dom = root(at), text = `${m.fromName} ${m.subject} ${m.text}`.toLowerCase(); if (!at || m.bounce || /^(gmail|yahoo|hotmail|outlook|aol|icloud|google|specscout)\./.test(dom)) return null;
-  let l = await db(`offers?stage=in.(contacted,replied,quoted,negotiating,final)&sent_at=gte.${new Date(Date.now() - 30 * DAY).toISOString()}&select=*&limit=500`);
+  // Also dealers we have no working email for: the shopper may have used the dealer's own form, and the answer comes here.
+  let l = (await db(`offers?created_at=gte.${new Date(Date.now() - 30 * DAY).toISOString()}&visible=is.true&select=*&order=created_at.desc&limit=500`)).filter((o) => o.dealer);
   const exact = l.filter((o) => o.dealer_email === m.from), says = (o) => text.includes(String(o.dealer || "").toLowerCase());
   l = exact.length ? exact : CRM.test(at) ? l.filter(says) : l.filter((o) => [root(String(o.dealer_email || "").split("@")[1]), root(o.website)].includes(dom)); if (l.length > 1 && l.some(says)) l = l.filter(says);
   if (!l.length) return null; const open = await db(`requests?id=in.(${[...new Set(l.map((o) => o.request_id))].join(",")})&status=neq.closed&select=id,name,is_test`), live = open.filter((r) => !isTest(r)), named = live.filter((r) => text.includes(String(r.name || "").toLowerCase().trim())), who = live.length > 1 ? named : live;
