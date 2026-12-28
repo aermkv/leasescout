@@ -108,6 +108,7 @@ async function load() {
 const carName = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ");
 const isBuy = (d) => d.request.deal_type === "buy";
 
+const reached = (d) => d.offers.filter((o) => !o.bounced).length, answered = (d) => d.offers.filter((o) => ["replied", "quoted", "negotiating", "final"].includes(o.stage) || (o.stage === "passed" && !o.bounced && o.note)).length;
 function headline(d, quoted) {
   const st = STAGE_TO_STEP[d.request.stage] || 0;
   const best = d.offers.find((o) => o.id === d.best);
@@ -117,7 +118,7 @@ function headline(d, quoted) {
     return `${quoted.length} offer${quoted.length > 1 ? "s" : ""} in. Best so far: ${money(v)}${isBuy(d) ? " out the door" : "/mo"}.`;
   }
   if (!d.offers.length && d.waiting) return `${d.waiting} dealer email${d.waiting > 1 ? "s are" : " is"} ready.`;
-  if (d.offers.length) return `${d.offers.length} dealer${d.offers.length > 1 ? "s" : ""} contacted. Quotes are on the way.`;
+  if (d.offers.length) { const n = reached(d), k = answered(d); return `${n} dealer${n === 1 ? "" : "s"} contacted. ${k ? `${k} replied, no quotes yet` : "No replies yet"}.`; }
   return st <= 1 ? "We're finding dealers with your car." : "Your emails are ready.";
 }
 
@@ -194,8 +195,8 @@ function render(d) {
   ${mailbox(d)}
   ${quoted.length ? `<section class="sec${quoted.length > 1 ? "" : " solo"}"><div class="sec-h"><h2 class="h2">${quoted.length > 1 ? "Offers, side by side" : "Your first offer"}</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee. ${quoted.length > 1 ? "" : "More will line up beside this one as dealers reply. "}Open the grade below to see why.</p></div>
     ${compareTable(d, quoted)}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
-  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${d.offers.length} contacted so far. Each one got the same itemized ask.` : "Every dealer you email, with the full conversation."}</p></div>
-    ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
+  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${reached(d)} contacted so far. Each one got the same itemized ask.${d.offers.some((o) => o.bounced) ? ` ${d.offers.filter((o) => o.bounced).length} more bounced.` : ""}${!answered(d) ? " Many dealers take a day or two. If one stays quiet for two days, a follow-up is drafted for you." : ""}` : "Every dealer you email, with the full conversation."}</p></div>
+    ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div>
     <dl class="ask">
       ${(r.cars || []).map((c) => `<div><dt>${esc(c.make)}</dt><dd><b>${esc(carName(c))}</b>${[c.pkgs && c.pkgs.length && "Packages: " + c.pkgs.join(", "), c.feats && c.feats.length && "Must have: " + c.feats.join(", "), c.out && c.out.length && "Not " + c.out.join(", ")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>`).join("")}
