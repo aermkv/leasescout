@@ -39,7 +39,7 @@ function demo() {
       user_note: "Coral Way Audi's Q7 is in front at $812/mo with nothing down beyond the first payment. Bayshore BMW has those numbers and has been asked to beat them on the X5. One pushback email is waiting for your OK below." },
     offers, best: ranked[0] && ranked[0].id, own: true,
     mail: { auto: false, test: false, messages: [
-      { id: "m1", offer_id: "c", direction: "out", kind: "press", status: "draft", dealer: "North Dade BMW", city: "Aventura, FL", subject: "Re: 2027 BMW X5 lease quote", flags: [], body: "Hi,\nThanks for sending the numbers. I have a written quote on a comparable X5 at $879 a month with $879 due at signing. Could you take off the $895 ceramic coating and use the base money factor? If that gets you close, I'd like to keep talking.\nThanks,\nSam\n\nSent with Spec Scout, the software I use to compare written quotes. I see every reply." },
+      { id: "m1", offer_id: "c", direction: "out", kind: "press", status: "draft", dealer: "North Dade BMW", city: "Aventura, FL", to: "sales@northdadebmw.example", subject: "Re: 2027 BMW X5 lease quote", flags: [], body: "Hi,\nThanks for sending the numbers. I have a written quote on a comparable X5 at $879 a month with $879 due at signing. Could you take off the $895 ceramic coating and use the base money factor? If that gets you close, I'd like to keep talking.\nThanks,\nSam\n\nSent with Spec Scout, the software I use to compare written quotes. I see every reply." },
       { id: "m2", offer_id: "d", direction: "out", kind: "first", status: "sent", at: "2026-12-17T15:00:00Z", subject: "2027 Audi Q7 lease quote", body: "Hi there,\nI'm comparing written lease quotes on the 2027 Audi Q7: 36 or 39 months, 10,000 miles a year, $0 due at signing. Please include the selling price, money factor and each fee.\nThank you,\nSam" },
       { id: "m3", offer_id: "d", direction: "in", kind: "dealer", status: "received", at: "2026-12-18T18:00:00Z", subject: "Re: 2027 Audi Q7 lease quote", body: "Hi Sam, best way to get our lowest price is to stop by. When can you come in?" },
       { id: "m4", offer_id: "d", direction: "out", kind: "reply", status: "sent", at: "2026-12-18T19:00:00Z", subject: "Re: 2027 Audi Q7 lease quote", body: "Happy to come in once the numbers are in writing. Could you send the selling price, money factor and fees by email?\nThanks,\nSam" }] }
@@ -47,7 +47,10 @@ function demo() {
 }
 
 // The owner's key arrives in the emailed link (#k=…). It stays in this browser and isn't left in the address bar.
-let KEY = "", OWN = "", DATA = null, said = ""; const typed = {};
+let KEY = "", OWN = "", DATA = null, said = ""; const typed = {}, picks = {}, shown = {};
+// Emails our checks flagged start switched off, so nothing doubtful goes out in the batch by accident.
+const drafts = (d) => (d.mail ? d.mail.messages.filter((x) => x.status === "draft") : []), on = (x) => picks[x.id] ?? !(x.flags || []).length;
+const sendLabel = (d) => { const l = drafts(d), n = l.filter(on).length; return n ? `Send ${n === l.length && n > 1 ? "all " : ""}${n} email${n > 1 ? "s" : ""}` : "None switched on"; };
 const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
 function ownKey(id) {
   const h = (location.hash.match(/k=([\w-]{32})/) || [])[1]; try { if (h) localStorage.setItem("ss-own-" + id, h); OWN = h || localStorage.getItem("ss-own-" + id) || ""; } catch { OWN = h || ""; }
@@ -65,18 +68,19 @@ const sentLine = (j) => { const l = j.results || [], ok = l.filter((x) => x.ok).
 function mailbox(d) {
   const m = d.mail;
   if (!m) return d.waiting ? `<aside class="note-us"><div class="mono">Waiting for approval</div><p>${d.waiting} email${d.waiting > 1 ? "s are" : " is"} ready to go to dealers. To approve, open the link we emailed you or <a class="link" href="/account">sign in</a>.</p></aside>` : "";
-  const l = m.messages.filter((x) => x.status === "draft"), clear = l.filter((x) => !(x.flags || []).length), first = l.some((x) => x.kind === "first");
+  const l = drafts(d), odd = l.filter((x) => (x.flags || []).length).length;
   if (m.closed) return "";
   return `<section class="sec mail" id="mail"><div class="sec-h"><h2 class="h2">${l.length ? `${l.length} email${l.length > 1 ? "s" : ""} for you to approve` : m.auto ? "Sending by itself" : "Nothing to approve"}</h2>
-    <p class="dim">${l.length ? `Read ${l.length > 1 ? "them" : "it"}, change anything you like, then send. Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
+    <p class="dim">${l.length ? `${l.length > 1 ? "Switch on the ones you want, change anything you like, then send." : "Read it, change anything you like, then send."}${odd && l.length > 1 ? ` ${odd === l.length ? "They start" : `${odd} start${odd > 1 ? "" : "s"}`} switched off because we'd like you to check the address or wording first.` : ""} Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
     ${m.test ? `<p class="note">This is a test request, so nothing here reaches a dealer.</p>` : ""}
-    <div class="row mailbar">${clear.length && !m.auto ? `<button type="button" class="btn" data-go="all">Approve and send ${clear.length} <i class="arr" aria-hidden="true"></i></button>` : ""}<button type="button" class="btn ghost" data-go="auto" aria-pressed="${m.auto}">${m.auto ? "Ask me first again" : "Approve all from now on"}</button></div>
-    <p class="dim fine">${m.auto ? "On: approve all from now on." : "“Approve all from now on” sends these and later replies without asking. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time."}</p>
+    <div class="row mailbar">${l.length ? `<button type="button" class="btn" data-go="send" ${l.some(on) ? "" : "disabled"}><span>${sendLabel(d)}</span> <i class="arr" aria-hidden="true"></i></button>` : ""}<button type="button" class="btn ghost" data-go="auto" aria-pressed="${m.auto}">${m.auto ? "Ask me first again" : "Approve all from now on"}</button></div>
+    <p class="dim fine">${m.auto ? "On: approve all from now on." : "“Approve all from now on” sends these and later replies without asking, except any we flag for you to check. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time."}</p>
     <p class="say" role="status">${esc(said)}</p>
-    ${l.map((x) => `<details class="why" data-m="${x.id}" ${l.length === 1 || (x.flags || []).length || typed[x.id] != null ? "open" : ""}><summary><span class="pill">${KIND[x.kind] || "Email"}</span><span><b>${esc(x.dealer || "Dealer")}</b>${x.city ? " · " + esc(x.city) : ""}</span><span class="mono faint">Read</span></summary>
+    ${l.map((x) => `<div class="dm${on(x) ? "" : " off"}" data-m="${x.id}"><label class="sw"><span class="mono">${on(x) ? "Send" : "Off"}</span><input type="checkbox" role="switch" data-pick ${on(x) ? "checked" : ""} aria-label="Send the email to ${esc(x.dealer || "this dealer")}"><i aria-hidden="true"></i></label>
+      <details class="why" ${shown[x.id] ?? (l.length === 1 || (x.flags || []).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}</summary>
       <div class="draft">${(x.flags || []).map((f) => `<p class="warnline">Check first: ${esc(/search result/.test(f) ? "we found this address in a search result, not on the dealer's own page" : f)}.${x.page && /search result/.test(f) ? ` <a class="link" href="${esc(x.page)}" target="_blank" rel="noopener noreferrer">See where</a>` : ""}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
-        <div class="row"><button type="button" class="btn small" data-go="one">Send this one</button><button type="button" class="link" data-go="drop">Don't send</button></div></div></details>`).join("")}</section>`;
+        <button type="button" class="link" data-go="drop">Delete this draft</button></div></details></div>`).join("")}</section>`;
 }
 // Every word both ways, under each dealer.
 const thread = (d, o) => { const l = d.mail ? d.mail.messages.filter((x) => x.offer_id === o.id && ["sent", "received"].includes(x.status)) : []; return l.length ? `<details class="thread"><summary>Read the conversation · ${l.length}</summary>${l.map((x) => `<div class="msg ${x.direction}"><p class="mono faint">${x.direction === "in" ? esc(o.dealer) : "You, via Spec Scout"} · ${day(x.at)}</p><p>${esc(x.body)}</p></div>`).join("")}</details>` : ""; };
@@ -197,11 +201,15 @@ function render(d) {
     <p><a class="link" href="/grade">Have a written offer from somewhere else? Grade it <i class="arr" aria-hidden="true"></i></a></p></footer>`;
 }
 document.addEventListener("input", (e) => { const m = e.target.closest("[data-m]"); if (m && e.target.matches("textarea")) typed[m.dataset.m] = e.target.value; });
+document.addEventListener("toggle", (e) => { const m = e.target.closest?.("[data-m]"); if (m && e.target.matches("details.why")) shown[m.dataset.m] = e.target.open; }, true);
+document.addEventListener("change", (e) => {
+  if (!e.target.matches("[data-pick]")) return; const m = e.target.closest("[data-m]"), y = e.target.checked, b = document.querySelector("[data-go=send]");
+  picks[m.dataset.m] = y; m.classList.toggle("off", !y); m.querySelector(".sw .mono").textContent = y ? "Send" : "Off"; b.disabled = !drafts(DATA).some(on); b.firstElementChild.textContent = sendLabel(DATA);
+});
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-go]"); if (!b || said === "Working…") return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = DATA.mail.messages.filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
-  if (go === "all") act({ approve: l.filter((x) => !(x.flags || []).length).map(item) }, sentLine);
-  if (go === "one") act({ approve: l.filter((x) => x.id === id).map(item) }, sentLine);
-  if (go === "drop") act({ drop: id }, () => "Removed. It won't be sent.");
+  if (go === "send") act({ approve: l.filter(on).map(item) }, sentLine);
+  if (go === "drop") act({ drop: id }, () => "Deleted. It won't be sent.");
   if (go === "auto") act({ auto: !DATA.mail.auto }, (j) => j.auto ? `On.${j.sent ? ` ${j.sent} sent just now.` : ""} You can switch it off here any time.` : "Off. We'll ask before each email.");
 });
 load();
