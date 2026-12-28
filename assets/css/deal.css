@@ -207,3 +207,4 @@
 .dm .why>summary::after{content:"Read and edit";font-size:13px;text-decoration:underline;text-underline-offset:3px;margin-top:4px}.dm .why[open]>summary::after{content:"Close"}
 .bar .brand{white-space:nowrap}
 .okline{color:var(--ok);font-size:13px}.dm summary .warnline{font-size:13px}.dm summary .warnline a{color:inherit}
+.grp{margin-top:32px}.grp h3{font-size:20px;font-weight:600;margin:0}.grp h3 span{color:var(--dim);font-weight:400;margin-left:4px}.grp>p{font-size:14px;margin:4px 0 14px}.dm summary .okline a{color:inherit}

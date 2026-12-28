@@ -139,10 +139,18 @@ export async function approve(items) {
   }
   return done.map(({ request, ...d }) => d);
 }
-// "Approve all": whatever the checks didn't flag goes out without asking. Flagged ones always wait for a look.
+// How sure we are that a first email reaches the right dealership. "site": we saw the address on the dealer's own website. "domain": found elsewhere,
+// but it's at the dealer's own web domain, so it can only reach them. "other": anything else, and the shopper has to switch it on.
+const root = (h) => String(h || "").toLowerCase().replace(/^https?:\/\//, "").split(/[/?#:]/)[0].split(".").slice(-2).join("."), ADDR = /search result/;
+export function trust(o, m) {
+  const mail = root(String(m.to_addr || "").split("@")[1]), site = root(o.website), page = root(o.email_page);
+  if (site && page === site && !(m.flags || []).some((f) => ADDR.test(f))) return "site";
+  return site && mail === site && !GROUP.test(site) ? "domain" : "other";
+}
+// "Approve all": whatever the checks didn't flag goes out without asking. Flagged ones, and first emails to an address we're not sure of, always wait for a look.
 export async function autoSend(r) {
   if (!(r.consent || {}).auto || r.status === "closed" || isTest(r)) return 0;
-  const l = (await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,body,flags,error,created_at&order=created_at.asc`)).filter((m) => !(m.flags || []).length && !EACH.test(m.body) && (!m.error || Date.now() - new Date(m.created_at) < 216e5));   // a failed send is tried again for six hours
+  const shops = await db(`offers?request_id=eq.${r.id}&select=id,website,email_page`), l = (await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,offer_id,kind,to_addr,body,flags,error,created_at&order=created_at.asc`)).filter((m) => !(m.flags || []).some((f) => !ADDR.test(f)) && (m.kind !== "first" || trust(shops.find((o) => o.id === m.offer_id) || {}, m) !== "other") && !EACH.test(m.body) && (!m.error || Date.now() - new Date(m.created_at) < 216e5));   // a failed send is tried again for six hours
   return l.length ? (await approve(l.map((m) => ({ id: m.id })))).filter((x) => x.ok).length : 0;
 }
 // One email when something is waiting for the shopper, and at most one every three hours.
