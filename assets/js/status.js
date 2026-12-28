@@ -48,8 +48,10 @@ function demo() {
 
 // The owner's key arrives in the emailed link (#k=…). It stays in this browser and isn't left in the address bar.
 let KEY = "", OWN = "", DATA = null, said = ""; const typed = {}, picks = {}, shown = {};
-// Emails our checks flagged start switched off, so nothing doubtful goes out in the batch by accident.
-const drafts = (d) => (d.mail ? d.mail.messages.filter((x) => x.status === "draft") : []), on = (x) => picks[x.id] ?? !(x.flags || []).length;
+// An address from a search result gets a note. Doubtful wording also starts switched off, so it can't go out in the batch by accident.
+const addrFlag = (f) => /search result/.test(f), wording = (x) => (x.flags || []).filter((f) => !addrFlag(f)), unsure = (x) => (x.flags || []).some(addrFlag);
+const rank = (x) => (wording(x).length ? 3 : unsure(x) ? 2 : x.confirmed ? 0 : 1);
+const drafts = (d) => (d.mail ? d.mail.messages.filter((x) => x.status === "draft").sort((a, b) => rank(a) - rank(b)) : []), on = (x) => picks[x.id] ?? !wording(x).length;
 const sendLabel = (d) => { const l = drafts(d), n = l.filter(on).length; return n ? `Send ${n === l.length && n > 1 ? "all " : ""}${n} email${n > 1 ? "s" : ""}` : "None switched on"; };
 const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
 function ownKey(id) {
@@ -68,17 +70,17 @@ const sentLine = (j) => { const l = j.results || [], ok = l.filter((x) => x.ok).
 function mailbox(d) {
   const m = d.mail;
   if (!m) return d.waiting ? `<aside class="note-us"><div class="mono">Waiting for approval</div><p>${d.waiting} email${d.waiting > 1 ? "s are" : " is"} ready to go to dealers. To approve, open the link we emailed you or <a class="link" href="/account">sign in</a>.</p></aside>` : "";
-  const l = drafts(d), odd = l.filter((x) => (x.flags || []).length).length;
+  const l = drafts(d), odd = l.filter((x) => wording(x).length).length, look = l.filter(unsure).length;
   if (m.closed) return "";
   return `<section class="sec mail" id="mail"><div class="sec-h"><h2 class="h2">${l.length ? `${l.length} email${l.length > 1 ? "s" : ""} for you to approve` : m.auto ? "Sending by itself" : "Nothing to approve"}</h2>
-    <p class="dim">${l.length ? `${l.length > 1 ? "Switch on the ones you want, change anything you like, then send." : "Read it, change anything you like, then send."}${odd && l.length > 1 ? ` ${odd === l.length ? "They start" : `${odd} start${odd > 1 ? "" : "s"}`} switched off because we'd like you to check the address or wording first.` : ""} Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
+    <p class="dim">${l.length ? `${l.length > 1 ? "Read them, change anything you like, and switch off any you don't want to send." : "Read it, change anything you like, then send."}${odd && l.length > 1 ? ` ${odd === l.length ? "They start" : `${odd} start${odd > 1 ? "" : "s"}`} switched off because we'd like you to check the wording first.` : ""}${look ? ` ${look === 1 ? "One address needs" : `${look} addresses need`} a quick look, marked below.` : ""} Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
     ${m.test ? `<p class="note">This is a test request, so nothing here reaches a dealer.</p>` : ""}
     <div class="row mailbar">${l.length ? `<button type="button" class="btn" data-go="send" ${l.some(on) ? "" : "disabled"}><span>${sendLabel(d)}</span> <i class="arr" aria-hidden="true"></i></button>` : ""}<button type="button" class="btn ghost" data-go="auto" aria-pressed="${m.auto}">${m.auto ? "Ask me first again" : "Approve all from now on"}</button></div>
     <p class="dim fine">${m.auto ? "On: approve all from now on." : "“Approve all from now on” sends these and later replies without asking, except any we flag for you to check. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time."}</p>
     <p class="say" role="status">${esc(said)}</p>
     ${l.map((x) => `<div class="dm${on(x) ? "" : " off"}" data-m="${x.id}"><label class="sw"><span class="mono">${on(x) ? "Send" : "Off"}</span><input type="checkbox" role="switch" data-pick ${on(x) ? "checked" : ""} aria-label="Send the email to ${esc(x.dealer || "this dealer")}"><i aria-hidden="true"></i></label>
-      <details class="why" ${shown[x.id] ?? (l.length === 1 || (x.flags || []).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}</summary>
-      <div class="draft">${(x.flags || []).map((f) => `<p class="warnline">Check first: ${esc(/search result/.test(f) ? "we found this address in a search result, not on the dealer's own page" : f)}.${x.page && /search result/.test(f) ? ` <a class="link" href="${esc(x.page)}" target="_blank" rel="noopener noreferrer">See where</a>` : ""}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
+      <details class="why" ${shown[x.id] ?? (l.length === 1 || wording(x).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}${unsure(x) ? `<span class="warnline">Check first: we found this address in a search result, not on the dealer's own site.${x.page ? ` <a href="${esc(x.page)}" target="_blank" rel="noopener noreferrer">See where</a>` : ""}</span>` : x.confirmed ? `<span class="okline">Address confirmed on the dealer's site</span>` : ""}</summary>
+      <div class="draft">${wording(x).map((f) => `<p class="warnline">Check first: ${esc(f)}.</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
         <button type="button" class="link" data-go="drop">Delete this draft</button></div></details></div>`).join("")}</section>`;
 }

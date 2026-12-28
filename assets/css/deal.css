@@ -206,3 +206,4 @@
 .draft textarea{field-sizing:content}.draft .link{justify-self:start}@media (prefers-reduced-motion:reduce){.sw i,.sw i::after{transition:none}}
 .dm .why>summary::after{content:"Read and edit";font-size:13px;text-decoration:underline;text-underline-offset:3px;margin-top:4px}.dm .why[open]>summary::after{content:"Close"}
 .bar .brand{white-space:nowrap}
+.okline{color:var(--ok);font-size:13px}.dm summary .warnline{font-size:13px}.dm summary .warnline a{color:inherit}
