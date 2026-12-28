@@ -140,14 +140,16 @@ export async function approve(items) {
   return done.map(({ request, ...d }) => d);
 }
 // How sure we are that a first email reaches the right dealership. "site": we saw the address on the dealer's own website. "domain": found elsewhere,
-// but it's at the dealer's web domain and that domain carries the dealer's name (openroad.com runs many stores, so it says little about Audi of Manhattan). "other": anything else, and the shopper has to switch it on.
+// but it's at the dealer's web domain and that domain carries the dealer's name (openroad.com runs many stores, so it says little about Audi of Manhattan). "name": the domain is the dealer's name. "other": anything else, and the shopper has to switch it on.
 const root = (h) => String(h || "").toLowerCase().replace(/^https?:\/\//, "").split(/[/?#:]/)[0].split(".").slice(-2).join("."), ADDR = /search result/;
 const COMMON = /^(the|and|new|car|cars|auto|autos|automotive|motor|motors|dealer|dealership|group|sales|center|centre|of|acura|alfa|audi|bmw|buick|cadillac|chevrolet|chevy|chrysler|dodge|ford|genesis|gmc|honda|hyundai|infiniti|jaguar|jeep|kia|land|rover|lexus|lincoln|mazda|mercedes|benz|mini|mitsubishi|nissan|polestar|porsche|ram|subaru|tesla|toyota|volkswagen|volvo)$/;
 const named = (o, site) => { const d = site.split(".")[0].replace(/[^a-z0-9]/g, ""); return String(o.dealer || "").toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length > 2 && !COMMON.test(w) && d.includes(w)); };
+// "audibrooklyn" is spelled entirely with the words in "Audi Brooklyn", so it counts even if we saved another website for them, or none.
+const spelled = (o, mail) => { let d = mail.split(".")[0].replace(/[^a-z0-9]/g, ""), n = 0; for (const w of [...new Set(String(o.dealer || "").toLowerCase().split(/[^a-z0-9]+/))].filter((w) => w.length > 1).sort((a, b) => b.length - a.length)) if (d.includes(w)) { d = d.replace(w, "|"); n++; } return n > 1 && !/[a-z0-9]/.test(d) && named(o, mail); };
 export function trust(o, m) {
   const mail = root(String(m.to_addr || "").split("@")[1]), site = root(o.website), page = root(o.email_page);
   if (site && page === site && !(m.flags || []).some((f) => ADDR.test(f))) return "site";
-  return site && mail === site && !GROUP.test(site) && named(o, site) ? "domain" : "other";
+  return site && mail === site && !GROUP.test(site) && named(o, site) ? "domain" : spelled(o, mail) ? "name" : "other";
 }
 // "Approve all": whatever the checks didn't flag goes out without asking. Flagged ones, and first emails to an address we're not sure of, always wait for a look.
 export async function autoSend(r) {
