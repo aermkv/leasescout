@@ -2,7 +2,8 @@
 const carName = (c) => [c.make, c.model === "Other" ? c.other : c.model].filter(Boolean).join(" ");
 const andList = (a, w) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " " + w + " " + a[a.length - 1];
 export const carText = (c) => (c.year ? c.year + " " : "") + carName(c) + (c.trim && c.trim !== "__other" ? " " + c.trim : "");
-export const SIGN = "Sent with Spec Scout, the software I use to compare written quotes. I see every reply.";
+// Only on the first email to a dealer.
+export const SIGN = "I'm the buyer. Spec Scout helps me collect and compare written quotes.";
 // x: { type, car, tone, name, zip, pay, term, cashDown, apr, trade, tradeCar, tradeOwed, terms[], promo, miles, down, incent[], noAddons }
 export function firstEmail(x) {
   const car = x.car ? carText(x.car) : "UX 300h Premium", stock = x.car && x.car.vin ? ` (VIN ${x.car.vin})` : "", n = x.name, t = x.tone; let base;

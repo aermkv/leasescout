@@ -37,7 +37,7 @@ export default handle(async (req, res) => {
     for (const x of (Array.isArray(b.approve) ? b.approve : []).slice(0, 30)) {
       const d = mine.find((y) => x && y.id === x.id); if (!d) continue; const text = typeof x.body === "string" ? x.body.trim() : "";
       if (text && text !== d.body) { if (text.length > 3000) return send(res, 422, { error: "Keep it under 3,000 characters." }); if (/https?:\/\/|www\./i.test(text)) return send(res, 422, { error: "Leave links out. Dealers' filters often block them." }); }
-      items.push({ id: d.id, ...(text ? { body: withSign(text) } : {}) });
+      items.push({ id: d.id, ...(text ? { body: text } : {}) });
     }
     return send(res, 200, { results: await approve(items) });
   }
@@ -89,7 +89,7 @@ export default handle(async (req, res) => {
   const own = isOwner(req, r), msgs = await db(`agent_messages?request_id=eq.${m[1]}&status=neq.discarded&select=id,offer_id,created_at,sent_at,direction,kind,status,to_addr,subject,body,flags,error&order=created_at.asc&limit=300`).catch(() => []), waiting = msgs.filter((x) => x.status === "draft").length;
   const names = own && msgs.length ? await db(`offers?request_id=eq.${m[1]}&select=id,dealer,dealer_city,car,email_page,website`) : [];
   send(res, 200, {
-    own, waiting, ...(own ? { mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, confirmed: x.direction === "out" && x.kind === "first" && onSite(o, x) }; }) } } : {}),
+    own, waiting, ...(own ? { mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), ...(x.status === "draft" ? { body: withSign(x.body, x.kind) } : {}), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, confirmed: x.direction === "out" && x.kind === "first" && onSite(o, x) }; }) } } : {}),
     request: { ...pick(r, ["created_at", "zip", "radius_mi", "deal_type", "deal", "months", "miles", "due_at_signing", "timing", "sender", "cars", "user_note"]),
       name: String(r.name || "").split(" ")[0], stage: Math.max(0, STAGES.indexOf(r.status)) },
     offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])), best: ranked[0] ? ranked[0].id : null

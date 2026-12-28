@@ -86,7 +86,9 @@ export async function tidy(r) {
     await patch("offers", `id=eq.${o.id}`, { stage: "passed", visible: false, note: `Same dealership as ${twin.dealer}` }); n++;
   } return n;
 }
-export const withSign = (t) => (t.includes(SIGN) ? t : `${t}\n\n${SIGN}`);
+const OLD_SIGN = "Sent with Spec Scout, the software I use to compare written quotes. I see every reply.";   // drafts written before Dec 28, 2026 may still carry it
+// The Spec Scout line goes on the first email to a dealer, not on the ones after it. A shopper who reworded it keeps their wording.
+export const withSign = (text, kind = "first") => { const t = String(text || "").replace(OLD_SIGN, "").trim(); return kind !== "first" || /spec ?scout/i.test(t) ? t : `${t}\n\n${SIGN}`; };
 export async function prepare(r) {
   const tries = ((r.agent || {}).tries || 0) + 1, claim = await patch("requests", `id=eq.${r.id}&${r.agent ? `agent->>at=eq.${encodeURIComponent(r.agent.at)}` : "agent=is.null"}`, { agent: { state: "finding", at: now(), tries } }); if (!claim.length) return 0;
   try {
@@ -112,7 +114,7 @@ export const paused = async () => ((await db("ops_settings?key=eq.agent_pause&se
 const aliasOf = (r) => `${first(r).normalize("NFKD").replace(/[^a-z]/gi, "").toLowerCase().slice(0, 20) || "buyer"}.${String(r.id).replace(/-/g, "").slice(0, 6)}`;
 export async function sendDraft(id, edit = {}) {
   const [m] = await db(`agent_messages?id=eq.${id}&select=*`); if (!m || m.status !== "draft") return { id, error: "Already handled" };
-  const [[r], [o]] = await Promise.all([db(`requests?id=eq.${m.request_id}&select=*`), db(`offers?id=eq.${m.offer_id}&select=*`)]), to = str(edit.to || m.to_addr, 160).toLowerCase(), body = String(edit.body || m.body).trim().slice(0, 6000), subject = str(edit.subject || m.subject, 180);
+  const [[r], [o]] = await Promise.all([db(`requests?id=eq.${m.request_id}&select=*`), db(`offers?id=eq.${m.offer_id}&select=*`)]), to = str(edit.to || m.to_addr, 160).toLowerCase(), body = withSign(String(edit.body || m.body).slice(0, 6000), m.kind), subject = str(edit.subject || m.subject, 180);
   if (!r || !o) return { id, error: "Request not found" }; if (await paused()) return { id, error: "Sending is paused for a moment. Your approval is safe; try again shortly" }; if (isTest(r)) return { id, error: "This is a test request, so it's never sent to a dealer" }; if (r.status === "closed") return { id, error: "This search is closed" }; if (!EMAIL.test(to)) return { id, error: "That address doesn't look right" };
   if (m.kind === "first" && (await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.sent&to_addr=eq.${encodeURIComponent(to)}&select=id`)).length) return { id, error: "That address was already emailed for this request" };
   const today = await db(`agent_messages?direction=eq.out&status=eq.sent&sent_at=gte.${new Date(Date.now() - DAY).toISOString()}&select=id&limit=${LIMITS.perDay}`); if (today.length >= LIMITS.perDay) return { id, error: "Daily sending limit reached. Try again tomorrow" };
@@ -176,7 +178,7 @@ const outs = (o) => db(`agent_messages?offer_id=eq.${o.id}&direction=eq.out&stat
 async function draft(r, o, kind, goal, facts, last, subject) {
   const all = await outs(o); if (all.some((m) => m.status !== "sent") || all.length >= LIMITS.perDealer) return false;
   const full = `Shopper wants: ${asked(r)}\nCar: ${o.car}\nZIP: ${r.zip}${(r.deal || {}).no_addons !== false ? "\nNo dealer add-ons." : ""}\n${facts}`, body = await write(r, o, goal, full, last);
-  if (body) await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind, status: "draft", to_addr: o.dealer_email, subject, body: withSign(body), flags: vet(body, full) }); return !!body;
+  if (body) await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind, status: "draft", to_addr: o.dealer_email, subject, body, flags: vet(body, full) }); return !!body;
 }
 const re = (s) => (/^re:/i.test(s) ? s : "Re: " + s);
 export async function takeReply(box, m, o) {
@@ -215,7 +217,7 @@ export async function press(r) {
 }
 const NUDGE = { brief: "Hi again,\nAny luck with those numbers? Email is best.", friendly: "Hi again,\nJust checking in on this one. If you can send the itemized numbers by email, I'd like to include you in the comparison.", business: "Hello,\nFollowing up on my quote request below. I'm still comparing written offers and would like to include yours." };
 async function nudges(r) {
-  let n = 0; for (const o of await db(`offers?request_id=eq.${r.id}&stage=eq.contacted&sent_at=lt.${new Date(Date.now() - 2 * DAY).toISOString()}&select=*`)) { const all = await outs(o); if (all.some((m) => m.status !== "sent") || all.length !== 1 || !o.dealer_email) continue; await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "nudge", status: "draft", to_addr: o.dealer_email, subject: re(all[0].subject || o.car), body: withSign(`${NUDGE[o.voice] || NUDGE.friendly}\nThanks,\n${first(r)}`) }); n++; } return n;
+  let n = 0; for (const o of await db(`offers?request_id=eq.${r.id}&stage=eq.contacted&sent_at=lt.${new Date(Date.now() - 2 * DAY).toISOString()}&select=*`)) { const all = await outs(o); if (all.some((m) => m.status !== "sent") || all.length !== 1 || !o.dealer_email) continue; await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "nudge", status: "draft", to_addr: o.dealer_email, subject: re(all[0].subject || o.car), body: `${NUDGE[o.voice] || NUDGE.friendly}\nThanks,\n${first(r)}` }); n++; } return n;
 }
 // A dealer's system sometimes answers the shopper's address itself, without the code: match by who wrote.
 async function byAlias(m) {
