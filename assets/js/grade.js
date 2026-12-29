@@ -165,7 +165,7 @@ export function gradeLease(o, comps) {
     metrics.onePct = round(r * 100, 2);
     const miles = num(o.miles) || 10000;
     const note = miles > 12000 ? ` (with ${miles.toLocaleString()} miles a year, a little higher is fair)` : "";
-    const p = r * 100, mk = marketFindings(o, comps, msrp, F, A, metrics);
+    const p = round(r * 100, 2), mk = marketFindings(o, comps, msrp, F, A, metrics);
     // With recent offers on the same model to go by, half the cost score comes from them and half from the general rule.
     add(-(mk ? costPenalty(p) * (1 - mk.weight) + curve(REL_CURVE, mk.ratio) * mk.weight : costPenalty(p)));
     if (p <= 1) F.push(["good", `${metrics.onePct}% of MSRP per month, at or under the classic 1% benchmark. Excellent.`]);
