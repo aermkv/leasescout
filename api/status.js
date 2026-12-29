@@ -2,7 +2,7 @@
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, ownKey, siteUrl, env } from "./_lib.js";
 import { whoIs } from "./account.js";
-import { approve, autoSend, setConsent, withSign, trust, redo, correct, formSent, formFor, needsForm } from "./_agent.js";
+import { approve, autoSend, setConsent, withSign, trust, redo, correct, formSent, formFor, needsForm, paper } from "./_agent.js";
 import { forShopper, latest } from "./_learn.js";
 import { isTest } from "../assets/js/stats.js";
 import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
@@ -84,10 +84,19 @@ export default handle(async (req, res) => {
   const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note,email,consent,is_test,agent`);
   if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) { const g = await guides(s); return send(res, 200, publicFinder({ ...s, guides: g.have, learn: g.need, learning: g.busy })); } }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
+  const want = (new URL(req.url, "http://x").searchParams.get("file") || "").match(/^([0-9a-f-]{36})\.(\d{1,2})$/);
+  if (want) {   // a window sticker or price sheet the dealer attached: only the person whose request it is
+    if (!isOwner(req, r)) return send(res, 403, { error: "Open the link we emailed you, or sign in, to see this." });
+    const [o] = await db(`offers?id=eq.${want[1]}&request_id=eq.${r.id}&select=agent`), f = o && await paper(o, Number(want[2])).catch((e) => { console.error("paper", e.message); return null; });
+    if (!f) return send(res, 404, { error: "We couldn't open that file." }); if (f.data.length > 4.3e6) return send(res, 413, { error: "That file is too big to open here. Email hello@specscout.io and we'll send it." });
+    res.statusCode = 200; res.setHeader("content-type", f.type); res.setHeader("content-disposition", `inline; filename="${f.name.replace(/[^\w. -]/g, "_")}"`); res.setHeader("x-content-type-options", "nosniff"); res.setHeader("cache-control", "private, no-store"); return res.end(f.data);
+  }
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note,agent&order=created_at.asc`);
   // Graded fresh on every visit, so a grader fix reaches quotes that came in earlier. The comparison offers saved with the grade are kept.
   for (const o of offers) if (o.offer && o.grade && o.grade.grade) { try { const g = o.grade; o.grade = gradeOffer(o.offer, g.comps || g.sales || g.market ? { list: g.comps || [], discounts: [], sales: g.sales, market: g.market } : null); } catch (e) { console.error("regrade", e.message); } }
-  const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
+  // A dealer who priced two cars has two offers to compare.
+  const extra = offers.filter((o) => o.stage !== "passed").flatMap((o) => ((o.agent || {}).alts || []).map((a, i) => { let grade = a.grade; try { grade = gradeOffer(a.offer, null); } catch { /* keep the saved one */ } return { id: `${o.id}:${i + 1}`, updated_at: o.updated_at, dealer: o.dealer, dealer_city: o.dealer_city, stage: o.stage, note: null, car: a.car, offer: a.offer, grade, alt: true }; }));
+  const ranked = [...offers, ...extra].filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
   const pick = (o, keys) => Object.fromEntries(keys.map((x) => [x, o[x]]));
   const own = isOwner(req, r), msgs = await db(`agent_messages?request_id=eq.${m[1]}&status=neq.discarded&select=id,offer_id,created_at,sent_at,direction,kind,status,to_addr,subject,body,flags,error&order=created_at.asc&limit=300`).catch(() => []), waiting = msgs.filter((x) => x.status === "draft").length;
   const names = own ? await db(`offers?request_id=eq.${m[1]}&select=*`) : [];
@@ -95,6 +104,6 @@ export default handle(async (req, res) => {
     own, waiting, ...(own ? { forms: isTest(r) || r.status === "closed" ? [] : names.filter(needsForm).map((o) => formFor(r, o)), fix: (r.agent || {}).fix && !r.agent.fix.done && r.agent.fix.now ? r.agent.fix : null, fixed: (r.agent || {}).fix && r.agent.fix.done && r.agent.fix.self ? r.agent.fix : null, mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), ...(x.status === "draft" ? { body: withSign(x.body, x.kind) } : {}), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, addr: x.direction === "out" && x.kind === "first" ? trust(o, x) : "" }; }) } } : {}),
     request: { ...pick(r, ["created_at", "zip", "radius_mi", "deal_type", "deal", "months", "miles", "due_at_signing", "timing", "sender", "cars", "user_note"]),
       name: String(r.name || "").split(" ")[0], stage: Math.max(0, STAGES.indexOf(r.status)) },
-    offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])).map((o, i) => ({ ...o, bounced: !!(offers[i].agent || {}).bounced, ...(own ? { read: forShopper(latest(offers[i])) } : {}) })), best: ranked[0] ? ranked[0].id : null
+    offers: [...offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])).map((o, i) => ({ ...o, bounced: !!(offers[i].agent || {}).bounced, stickers: (offers[i].agent || {}).stickers || [], ...(own ? { read: forShopper(latest(offers[i])), files: ((offers[i].agent || {}).files || []).map((f, n) => ({ n, name: f.name, kind: f.kind, car: f.car, pdf: f.t === "application/pdf" })).filter((f) => f.pdf || f.kind !== "other") } : {}) })), ...extra], best: ranked[0] ? ranked[0].id : null
   });
 });

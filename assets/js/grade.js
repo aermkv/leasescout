@@ -217,6 +217,7 @@ export function gradeLease(o, comps) {
       // The payment is lower than the stated cap cost gives: usually a rebate not yet taken off, or fees that will be collected separately.
       const k = 1 / term + mf, short = -gap / term / k, reb = num(o.rebates) || 0, left = reb && short > reb - 60 ? short - reb : short;
       if (left < 60) F.push(["good", `The payment matches the dealer's own numbers once the ${money(reb)} rebate comes off.`]);
+      else if (o.zero_due) F.push(["good", `The dealer wrote that you'll pay $0 at signing, even though the sheet has about ${money(left)} that isn't in the payment. Get that on the final paperwork.`]), A.push("The $0 due at signing, shown on the final sheet.");
       else { metrics.notInPayment = Math.round(left); F.push(["warn", `About ${money(left)} of the costs on this quote ${reb && short > reb - 60 ? `(after the ${money(reb)} rebate) ` : ""}isn't in the payment. It may be fees you'd pay separately${das ? "" : ", even though the quote says nothing is due"}.`]); A.push(`Is the ${money(left)} in fees that isn't in the payment due at signing, or waived?`); add(-3); }
     }
     else F.push(["good", "The payment matches the dealer's own cap cost, residual and money factor."]);
@@ -373,7 +374,7 @@ export const rankValue = (g) => g ? (g.kind === "buy" ? g.metrics.otd ?? null : 
 
 // Offer fields the grader understands (used to sanitize input on the server).
 export const FIELDS = ["type", "msrp", "selling", "term", "miles", "monthly", "das", "first_in_das", "mf", "apr", "base_mf", "residual_pct", "residual_amt",
-  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "payments", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "trade_payoff", "amount_financed", "used", "preapproved_apr", "list_price", "tax_amt", "other_fees", "odometer", "picked"];
+  "acq_fee", "doc_fee", "addons", "addon_names", "rebates", "payments", "tax_in_monthly", "tax_rate", "discount", "discount_pct", "adj_cap", "mf_derived", "otd", "down", "trade_value", "trade_payoff", "amount_financed", "used", "preapproved_apr", "list_price", "tax_amt", "other_fees", "odometer", "picked", "zero_due"];
 export function cleanOffer(b) {
   const o = {};
   for (const k of FIELDS) {
@@ -381,7 +382,7 @@ export function cleanOffer(b) {
     if (v === undefined || v === null || v === "") continue;
     if (k === "type") o.type = v === "buy" ? "buy" : "lease";
     else if (k === "addon_names") o.addon_names = String(v).slice(0, 200);
-    else if (k === "first_in_das" || k === "tax_in_monthly" || k === "mf_derived" || k === "used" || k === "picked") o[k] = v === true || v === "yes" || v === "true";
+    else if (k === "first_in_das" || k === "tax_in_monthly" || k === "mf_derived" || k === "used" || k === "picked" || k === "zero_due") o[k] = v === true || v === "yes" || v === "true";
     else { const n = num(v); if (n != null && Math.abs(n) < 1e7) o[k] = n; }
   }
   if (!o.type) o.type = "lease";

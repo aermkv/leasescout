@@ -72,11 +72,12 @@ const group = (name, n, text, list) => (n ? `<div class="grp"><h3>${name} <span>
 // What the dealer said, right above the answer to it.
 // The analysis, in a few plain lines, then what they actually wrote.
 const readOf = (x) => { const o = DATA.offers.find((y) => y.id === x.offer_id), a = o && o.read; return a && (a.noticed.length || a.plan) ? `<div class="read"><p class="mono faint">What we noticed</p>${a.noticed.length ? `<ul>${a.noticed.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${a.plan ? `<p><b>So:</b> ${esc(a.plan)}</p>` : ""}</div>` : ""; };
+const papersFor = (x) => { const o = DATA.offers.find((y) => y.id === x.offer_id); return o && o.files && o.files.length ? papers({ ...o, stickers: [] }) : ""; };
 const ONLY = /only you can answer: ?/, qs = (x) => (x.flags || []).filter((f) => ONLY.test(f)).map((f) => f.split(ONLY)[1]);
 const theirs = (x) => { const m = DATA.mail.messages.filter((y) => y.offer_id === x.offer_id && y.direction === "in" && y.body).pop(); return m ? `<div class="msg in"><p class="mono faint">${esc(x.dealer || "Dealer")} · ${day(m.at)}</p><p>${esc(m.body)}</p></div>` : ""; };
 const card = (x) => { const l = drafts(DATA); return `<div class="dm${on(x) ? "" : " off"}" data-m="${x.id}"><label class="sw"><span class="mono">${on(x) ? "Send" : "Off"}</span><input type="checkbox" role="switch" data-pick ${on(x) ? "checked" : ""} aria-label="Send the email to ${esc(x.dealer || "this dealer")}"><i aria-hidden="true"></i></label>
       <details class="why" ${shown[x.id] ?? (l.length === 1 || (["reply", "press"].includes(x.kind) && l.filter((y) => ["reply", "press"].includes(y.kind)).length === 1) || wording(x).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}${x.addr === "other" ? `<span class="warnline">This address may be shared by a group of dealers or belong to someone else. Make sure it's right.${where(x)}</span>` : x.addr === "domain" ? `<span class="okline">Address is at the dealer's own domain.${where(x)}</span>` : x.addr === "name" ? `<span class="okline">Address matches the dealer's name.${where(x)}</span>` : x.addr === "site" ? `<span class="okline">Address confirmed on the dealer's site</span>` : ""}</summary>
-      <div class="draft">${theirs(x)}${readOf(x)}${qs(x).map((q, i) => `<div class="redo q"><label class="mono faint" for="q-${x.id}-${i}">They asked: ${esc(q)}</label><div><input id="q-${x.id}-${i}" type="text" maxlength="200" data-q="${esc(q)}" placeholder="Your answer"><button type="button" class="btn small ghost" data-go="answer">Add my answer</button></div></div>`).join("")}${wording(x).filter((f) => !ONLY.test(f)).map((f) => `<p class="warnline">Check first: ${esc(f)}${/[.?!]$/.test(f) ? "" : "."}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
+      <div class="draft">${theirs(x)}${papersFor(x)}${readOf(x)}${qs(x).map((q, i) => `<div class="redo q"><label class="mono faint" for="q-${x.id}-${i}">They asked: ${esc(q)}</label><div><input id="q-${x.id}-${i}" type="text" maxlength="200" data-q="${esc(q)}" placeholder="Your answer"><button type="button" class="btn small ghost" data-go="answer">Add my answer</button></div></div>`).join("")}${wording(x).filter((f) => !ONLY.test(f)).map((f) => `<p class="warnline">Check first: ${esc(f)}${/[.?!]$/.test(f) ? "" : "."}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
         ${x.kind !== "first" ? `<div class="redo"><label class="mono faint" for="n-${x.id}">Not right? Say what to change</label><div><input id="n-${x.id}" type="text" maxlength="500" placeholder="Answer about colors, ask for the closest trim"><button type="button" class="btn small ghost" data-go="redo">Rewrite</button></div></div>` : ""}
         <button type="button" class="link" data-go="drop">Delete this draft</button></div></details></div>`; };
@@ -133,7 +134,7 @@ const carNow = (c) => c.now || carName(c);
 const carName = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ");
 const isBuy = (d) => d.request.deal_type === "buy";
 
-const reached = (d) => d.offers.filter((o) => !o.bounced).length, answered = (d) => d.offers.filter((o) => ["replied", "quoted", "negotiating", "final"].includes(o.stage) || (o.stage === "passed" && !o.bounced && o.note)).length;
+const real = (d) => d.offers.filter((o) => !o.alt), reached = (d) => real(d).filter((o) => !o.bounced).length, answered = (d) => real(d).filter((o) => ["replied", "quoted", "negotiating", "final"].includes(o.stage) || (o.stage === "passed" && !o.bounced && o.note)).length;
 function headline(d, quoted) {
   const st = STAGE_TO_STEP[d.request.stage] || 0;
   const best = d.offers.find((o) => o.id === d.best);
@@ -202,6 +203,16 @@ function why(o) {
     ${o.note ? `<p class="onote">${esc(o.note)}</p>` : ""}</details>`;
 }
 
+// What the dealer attached: open the originals, and the window sticker in words.
+const FILE = { window_sticker: "Window sticker", price_sheet: "Price sheet", photo: "Photo", other: "Attachment" };
+const papers = (o) => { const f = o.files || [], s = o.stickers || []; if (!f.length && !s.length) return ""; const out = [...new Set((DATA.request.cars || []).flatMap((c) => c.out || []))], no = (x) => out.find((c) => String(x || "").toLowerCase().includes(c.toLowerCase()));
+  return `<div class="papers">${f.length ? `<div class="row">${f.map((x) => `<button type="button" class="btn small ghost" data-file="${esc(o.id)}.${x.n}">${esc([FILE[x.kind] || "Attachment", x.car && (x.car.match(/^\d{4}/) || [x.car])[0]].filter(Boolean).join(" · "))}</button>`).join("")}</div>` : ""}
+    ${s.map((x) => `<details class="why"><summary><b>${esc(x.car)}</b><span class="dim">${esc([x.exterior, x.interior && x.interior + " inside", x.msrp && money(x.msrp)].filter(Boolean).join(" · "))}</span>${no(x.exterior) ? `<span class="warnline">You ruled out ${esc(no(x.exterior).toLowerCase())}.</span>` : ""}</summary>${x.options.length ? `<ul>${x.options.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : `<p class="dim">No options listed.</p>`}${x.vin ? `<p class="dim fine">VIN ${esc(x.vin)}</p>` : ""}</details>`).join("")}</div>`; };
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-file]"); if (!b) return; const t = b.textContent, w = window.open("", "_blank"); b.textContent = "Opening…";   // the tab opens on the tap itself, or phones block it
+  try { const r = await fetch(`/api/status?k=${encodeURIComponent(KEY)}&file=${b.dataset.file}`, { headers: OWN ? { "x-own": OWN } : {} }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't open it."); const u = URL.createObjectURL(await r.blob()); if (w) w.location = u; else location.href = u; b.textContent = t; }
+  catch (x) { if (w) w.close(); b.textContent = x.message; setTimeout(() => { b.textContent = t; }, 4000); }
+});
 // A single quote doesn't need a table. The price, what's good, what to watch, and everything else one tap away.
 function soloOffer(d, o) {
   const x = o.offer || {}, g = o.grade, buy = isBuy(d), n = (v) => Number(v) || 0, f = [...g.findings.filter(([k]) => k === "bad" || k === "warn").slice(0, 2), ...g.findings.filter(([k]) => k === "good").slice(0, 2)], icon = { good: "✓", warn: "!", bad: "✕" };
@@ -209,6 +220,7 @@ function soloOffer(d, o) {
   return `<div class="offer1"><div class="ohead">${gradeBadge(g, true)}<div><b>${esc(o.dealer)}</b><span>${esc(o.car || "")}</span></div></div>
     <p class="price">${buy ? `${money(g.metrics.otd)} <small>out the door</small>` : `${money(x.monthly)} <small>a month</small>`}</p><p class="dim">${facts.filter(Boolean).join(" · ")}</p>
     <ul class="findings">${f.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
+    ${papers(o)}
     <details class="more" data-bulk="solo" ${shown.solo ? "open" : ""}><summary><b>See every number</b></summary>${compareTable(d, [o])}<div class="whys">${why(o)}</div></details></div>`;
 }
 function render(d) {
@@ -229,9 +241,9 @@ function render(d) {
   ${r.user_note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(r.user_note)}</p></aside>` : ""}
   ${fixbar(d)}${mailbox(d)}
   ${quoted.length === 1 ? `<section class="sec"><div class="sec-h"><h2 class="h2">Your first offer</h2></div>${soloOffer(d, quoted[0])}</section>` : quoted.length ? `<section class="sec"><div class="sec-h"><h2 class="h2">Offers, side by side</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee.</p></div>
-    ${compareTable(d, quoted)}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
+    ${compareTable(d, quoted)}${quoted.filter((o) => papers(o)).map((o) => `<div class="sent"><p class="mono faint">What ${esc(o.dealer)} sent</p>${papers(o)}</div>`).join("")}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
   <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${reached(d)} contacted, ${answered(d)} answered.${d.offers.some((o) => o.bounced) ? ` ${d.offers.filter((o) => o.bounced).length} more bounced.` : ""}${!answered(d) ? " Many dealers take a day or two. If one stays quiet for two days, a follow-up is drafted for you." : ""}` : "Every dealer you email, with the full conversation."}</p></div>
-    ${d.offers.length ? (() => { const row = (o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`, quiet = d.offers.filter((o) => o.stage === "contacted" && !o.bounced), others = d.offers.filter((o) => !quiet.includes(o)); if (quiet.length < 3) return `<ul class="dealers">${d.offers.map(row).join("")}</ul>`;
+    ${d.offers.length ? (() => { const row = (o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`, all = real(d), quiet = all.filter((o) => o.stage === "contacted" && !o.bounced), others = all.filter((o) => !quiet.includes(o)); if (quiet.length < 3) return `<ul class="dealers">${all.map(row).join("")}</ul>`;
       return `${others.length ? `<ul class="dealers">${others.map(row).join("")}</ul>` : ""}<details class="more" data-bulk="quiet" ${shown.quiet ? "open" : ""}><summary><b>Waiting on ${quiet.length}</b> <span class="dim">${esc(quiet.map((o) => o.dealer).join(", "))}</span></summary><ul class="dealers">${quiet.map(row).join("")}</ul></details>`; })() : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
   ${formbox(d)}
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div>

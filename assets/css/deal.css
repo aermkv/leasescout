@@ -229,3 +229,4 @@
 @media (max-width:560px){.next,.offer1{padding:18px 16px}}
 .mail .bulk>summary::after{content:"Read them";font-size:13px;text-decoration:underline;text-underline-offset:3px;margin-top:4px}.mail .bulk[open]>summary::after{content:"Close"}.hands summary,.more>summary b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .read{background:var(--ink,transparent);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:6px;font-size:14px}.read p{margin:0}.read ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.papers{display:grid;gap:10px}.papers .row{display:flex;flex-wrap:wrap;gap:8px}.papers .why{margin:0}.papers .why>summary{display:grid;gap:3px;padding:12px 14px;font-size:14px}.papers .why ul{margin:0;padding:0 14px 12px 32px;font-size:14px;list-style:disc}.papers .why p{padding:0 14px 12px;margin:0}.sent{margin:20px 0;display:grid;gap:8px}
