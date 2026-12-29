@@ -1,12 +1,13 @@
 // /grade — the standalone deal grader. Uploads are read on the server; the grade updates in the browser as numbers change.
-import { gradeOffer, compsHtml, money } from "./grade.js";
+import { pickOption } from "./options.js";
+import { gradeOffer, compsHtml, optionsHtml, replyText, money } from "./grade.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "specscout-grade-v1";
 const blank = { type: "lease", first_in_das: "yes", tax_in_monthly: "no", used: "no", term: "36", miles: "10000" };
 let S = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...blank }; } })();
-let comps = null, sales = null, salesCar = "", compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
+let comps = null, sales = null, mkt = null, salesCar = "", compsKey = "", compsTimer = 0; // recent offers on the same model, from /api/comps
 let reading = false, err = "", ai = null, paste = false; // ai: { from, notes, keys }
 
 // [key, label, hint, wide]
@@ -24,7 +25,7 @@ const BUY = [
   ["msrp", "MSRP", "From the window sticker"], ["selling", "Selling price", "The car's price before fees and tax"], ["rebates", "Rebates / incentives"],
   ["otd", "Out-the-door price", "Everything: fees, taxes, add-ons"], ["doc_fee", "Doc fee"], ["addons", "Dealer add-ons $"], ["addon_names", "Which add-ons?", "Optional", false, "text"],
   ["tax_rate", "Sales tax %", "Optional, sharpens the fee check"], ["apr", "Dealer APR %", "Leave blank if paying cash"], ["term", "Loan term (months)"],
-  ["down", "Down payment"], ["trade_value", "Trade-in value"], ["trade_payoff", "Still owed on your trade", "Optional"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
+  ["odometer", "Miles on the car", "Used cars"], ["down", "Down payment"], ["trade_value", "Trade-in value"], ["trade_payoff", "Still owed on your trade", "Optional"], ["preapproved_apr", "Your pre-approved APR %", "Optional"], ["monthly", "Quoted monthly", "Optional"]
 ];
 const MAIN = { lease: ["car", "msrp", "selling", "monthly", "das", "term", "miles", "mf"], buy: ["car", "msrp", "selling", "otd", "tax_rate", "apr", "term"] };
 let more = false, example = false, copied = "";
@@ -42,7 +43,11 @@ const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button t
 
 function offer() { const o = { ...S }; delete o.car; delete o.dealer; delete o.name; delete o.email; delete o.details; delete o.zip; return o; }
 
-const market = () => comps || sales ? { ...(comps || { list: [], discounts: [] }), sales } : null;
+const market = () => comps || sales || mkt ? { ...(comps || { list: [], discounts: [] }), sales, ...(mkt ? { market: mkt } : {}) } : null;
+const NAMES = { msrp: "MSRP", selling: "Selling price", das: "Due at signing", mf: "Money factor", residual_pct: "Residual %", otd: "Out-the-door price", apr: "APR" };
+// What's missing is a short to-do list, not a wall: each one jumps to its field.
+const missingHtml = (g) => !(g.missing || []).length ? "" : `<div class="miss"><p>This is graded on what's there. Add any of these for a sharper answer:</p><div>${g.missing.map((k) => `<button type="button" class="chip mono" data-go="${k}">+ ${NAMES[k]}</button>`).join("")}</div></div>`;
+const replyHtml = (g) => { const t = example ? "" : replyText(offer(), g, S.car); return t ? `<details class="reply"><summary>A reply you can send the dealer</summary><textarea readonly rows="${Math.min(16, t.split("\n").length + 3)}" aria-label="Reply to the dealer">${esc(t)}</textarea><button type="button" class="btn ghost small" data-act="copyreply">Copy the reply</button></details>` : ""; };
 function resultHtml() {
   const g = gradeOffer(offer(), market());
   if (!g.grade) return `<div class="result"><div class="mono faint">Your grade</div><p class="dim">${esc(g.findings[0] ? g.findings[0][1] : "")} Upload the offer or fill in the numbers, and the grade appears here.</p>
@@ -50,12 +55,15 @@ function resultHtml() {
   const icon = { good: "✓", warn: "!", bad: "✕", info: "·" };
   const m = g.metrics, lease = g.kind === "lease";
   const tiles = lease ? [["Effective / mo", money(m.effective)], ["% of MSRP / mo", m.onePct != null ? m.onePct + "%" : "—"], ["Off MSRP", m.discount != null ? m.discount + "%" : "—"], ["Rate", m.apr != null ? "≈" + m.apr + "% APR" : "—"]]
-    : [["Out the door", money(m.otd)], ["Off MSRP", m.discount != null ? m.discount + "%" : "—"], ["Over the price", money(m.overPrice)], ["Est. monthly", m.payment ? money(m.payment) : "—"]];
-  return `<div class="result" aria-live="polite"><div class="top"><span class="gbadge big g${g.grade}">${g.grade}</span><div><b>${esc(g.verdict)}</b><span>${g.score}/100${g.incomplete ? " · capped until the missing numbers are in" : ""}</span></div></div>
+    : [["Out the door", money(m.otd)], ["Off MSRP", m.discount != null ? m.discount + "%" : "—"], ["Taxes and fees", money(m.overPrice)], ["Interest", m.interest != null ? money(m.interest) : "—"]].map((t) => t[0] === "Off MSRP" && S.used === "yes" ? (m.vsSimilar != null ? ["Vs. similar cars", (m.vsSimilar > 0 ? "+" : "") + m.vsSimilar + "%"] : ["Price", S.selling ? money(Number(String(S.selling).replace(/[^0-9.]/g, ""))) : "—"]) : t);
+  return `<div class="result" aria-live="polite"><div class="top"><span class="gbadge big g${g.grade}">${g.grade}</span><div><b>${esc(g.verdict)}</b><span>${g.score}/100${g.incomplete ? " · can go up with the missing numbers" : ""}</span></div></div>
     <dl class="metrics">${tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    ${missingHtml(g)}
     <ul class="findings">${g.findings.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
+    ${optionsHtml(g)}
     ${compsHtml(g)}
     ${g.asks.length ? `<div class="asks"><div class="mono">Push back on</div><ul>${g.asks.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
+    ${replyHtml(g)}
     <div class="row"><button type="button" class="btn ghost small" data-act="share">${copied || "Share this grade"}</button><a class="link" href="/start">Get competing quotes <i class="arr" aria-hidden="true"></i></a></div>
     <p class="faint" style="font-size:12px">Rules of thumb and arithmetic on the numbers you entered, not financial advice. Rates and incentives vary by region and credit.</p></div>`;
 }
@@ -76,7 +84,7 @@ function uploadHtml() {
     <button type="button" class="drop big" id="drop">${reading ? `<b><span class="spin" aria-hidden="true"></span> Reading your offer…</b><span>Usually 5–15 seconds.</span>`
       : `<b>Upload the offer</b><span>A photo or screenshot of the worksheet, buyer's order or text, or a PDF. We read the numbers for you.</span>`}</button>${pick}
     ${paste ? pasteHtml() : `<p class="dim" style="font-size:14px">Got it as an email or text instead? <button type="button" class="link say" id="pastetoggle">Paste it</button> · Or type the numbers below.</p>`}
-    <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
+    <p class="faint" style="font-size:12px">Uploads are read by Claude, Anthropic's AI, and aren't kept. If a VIN is showing, we use it once to look up that car's online price. We keep the numbers, never names, so later offers on the same model can be compared with them. Cover anything personal you'd rather not send.</p>
     ${bad}</section>`;
 }
 // Under the form, after an upload: confirm the numbers, and the reader's notes for anyone who wants them.
@@ -87,7 +95,7 @@ function render() {
   $("#app").innerHTML = `
   <section class="hero${ai ? " brief" : ""}">${ai ? "" : `<div class="mono faint">Free deal grader · lease or buy · new or used</div>`}
     <h1 class="h1">${ai ? "Your offer, graded." : "Grade your car offer."}</h1>
-    ${ai ? "" : `<p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, the real monthly cost, any hidden markup, and what to push back on.</p>`}</section>
+    ${ai ? "" : `<p class="lede">Upload the dealer's offer, or type in the numbers. You get a grade, what each loan or lease option really costs, any hidden markup, and a reply to send back.</p>`}</section>
   ${example ? `<p class="demo mono">Example offer with made-up numbers. <button type="button" class="link say" id="clear">Clear it and enter mine</button></p>` : ""}
   <div class="gr${ai ? " after-read" : ""}"><div>
     ${uploadHtml()}
@@ -105,15 +113,15 @@ function render() {
 }
 // Look up recent offers on the same car once there's a car name, and again when the car, price or term changes.
 function loadComps(wait = 500) {
-  const q = new URLSearchParams(); for (const k of ["car", "type", "msrp", "term", "monthly", "selling"]) if (S[k]) q.set(k, S[k]);
+  const q = new URLSearchParams(); for (const k of ["car", "type", "msrp", "term", "monthly", "selling", ...(S.type === "buy" ? ["used", "odometer"] : [])]) if (S[k]) q.set(k, S[k]);
   const key = q.toString(); if (key === compsKey) return;
   clearTimeout(compsTimer);
   compsTimer = setTimeout(async () => {
     compsKey = key;
-    let c = null;
-    if (String(S.car || "").trim().length > 4) try { c = (await (await fetch("/api/comps?" + key)).json()).comps || null; } catch { /* grade without them */ }
+    let c = null, m = null;
+    if (String(S.car || "").trim().length > 4) try { const j = await (await fetch("/api/comps?" + key)).json(); c = j.comps || null; m = j.market || null; } catch { /* grade without them */ }
     if (compsKey !== key) return;
-    comps = c; paint(); loadSales();
+    comps = c; mkt = m && mkt && mkt.listed && !m.listed ? { ...m, listed: mkt.listed } : m; paint(); loadSales();
   }, wait);
 }
 async function loadSales() {
@@ -171,13 +179,14 @@ async function read(payload, from) {
     S = { ...blank, name: S.name, email: S.email, type: o.type === "buy" ? "buy" : "lease" };
     for (const [k, v] of Object.entries(o)) {
       if (k === "type") continue;
+      if (k === "options" || k === "picked") { S[k] = v; continue; }
       if (k === "first_in_das" || k === "tax_in_monthly" || k === "used") { S[k] = v ? "yes" : "no"; continue; }
-      S[k] = String(v); if (!["adj_cap", "mf_derived", "discount", "discount_pct", "amount_financed"].includes(k)) keys.push(k);
+      S[k] = String(v); if (!["adj_cap", "mf_derived", "discount", "discount_pct", "amount_financed", "list_price", "tax_amt", "other_fees"].includes(k)) keys.push(k);
     }
     if (o.apr != null && o.mf == null && S.type === "lease") { S.mf = String(o.apr); keys.push("mf"); }
     if (j.car) { S.car = j.car; keys.push("car"); }
     if (j.dealer) { S.dealer = j.dealer; keys.push("dealer"); }
-    comps = j.comps || null;
+    comps = j.comps || null; mkt = (comps && comps.market) || null;
     example = false; ai = { from, notes: j.notes || [], keys, id: j.id, token: j.token, was: { ...S }, fixes: {}, ok: false, downOnly: (j.notes || []).some((n) => /cash down but no total/.test(n)) }; ev("grade:read"); ev("grade:result"); paste = false; save();
   } catch (x) { err = x.message; }
   reading = false; render(); if (!err) loadSales();
@@ -194,6 +203,9 @@ document.addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k) return;
   S[k] = e.target.value;
   if (k === "mf" || k === "monthly") delete S.mf_derived;
+  if (k === "tax_rate") delete S.tax_amt;
+  if (k === "car") { mkt = null; }
+  if (["selling", "msrp"].includes(k)) { delete S.discount; delete S.discount_pct; delete S.list_price; }
   if (["otd", "down", "trade_value", "trade_payoff"].includes(k)) delete S.amount_financed;
   if (["selling", "msrp", "rebates", "addons", "acq_fee", "doc_fee", "das"].includes(k)) delete S.adj_cap; // the dealer's net cap no longer applies
   save(); fixed(k); if (!example && gradeOffer(offer(), null).grade) ev("grade:result");
@@ -206,6 +218,12 @@ document.addEventListener("dragleave", (e) => { e.target.closest?.("#drop")?.cla
 document.addEventListener("drop", (e) => { if (e.target.closest("#drop")) { e.preventDefault(); if (!reading) readFile(e.dataTransfer.files[0]); } });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.go) { const k = b.dataset.go; if (!$("#f-" + k)) { more = true; render(); } const f = $("#f-" + k); if (f) { f.scrollIntoView({ block: "center", behavior: "smooth" }); f.focus({ preventScroll: true }); } return; }
+  if (b.dataset.act === "copyreply") { navigator.clipboard.writeText(b.previousElementSibling.value).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy the reply"; }, 2000); }, () => { b.previousElementSibling.select(); }); return; }
+  if (b.dataset.k === "type" && b.dataset.v !== S.type && Array.isArray(S.options)) {   // the form switches to the matching payment from the same sheet
+    const p = pickOption(S.options, b.dataset.v === "buy" ? "loan" : "lease"); for (const k of ["monthly", "term", "apr", "mf", "down", "das", "miles", "residual_pct"]) delete S[k];
+    if (p) { for (const k of ["monthly", "term", "miles", "residual_pct"]) if (p[k] != null) S[k] = String(p[k]); if (p.kind === "loan") { if (p.apr != null) S.apr = String(p.apr); S.down = String(p.down || 0); } else { S.das = String(p.down || 0); S.first_in_das = "no"; if (p.mf != null) S.mf = String(p.mf); } }
+  }
   if (b.dataset.k && b.dataset.v) { S[b.dataset.k] = b.dataset.v; save(); if (b.dataset.k !== "type") fixed(b.dataset.k); render(); loadComps(0); return; }
   if (b.id === "more") { more = !more; render(); return; }
   if (b.dataset.act === "share") { ev("grade:share"); share(); return; }
@@ -214,7 +232,7 @@ document.addEventListener("click", (e) => {
   if (b.id === "drop" && !reading) $("#file").click();
   if (b.id === "pastetoggle") { paste = !paste; err = ""; render(); if (paste) $("#paste").focus(); }
   if (b.id === "readtext") { const t = $("#paste").value; if (t.trim().length < 20) { err = "Paste a bit more of the offer."; return render(); } read({ text: t }, "the pasted text"); }
-  if (b.id === "clear") { S = { ...blank }; example = false; more = false; comps = null; sales = null; salesCar = ""; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
+  if (b.id === "clear") { S = { ...blank }; example = false; more = false; comps = null; mkt = null; sales = null; salesCar = ""; compsKey = ""; clearTimeout(compsTimer); ai = null; err = ""; save(); render(); }
 });
 render();
 loadComps(0);

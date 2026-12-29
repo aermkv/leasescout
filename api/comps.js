@@ -3,6 +3,7 @@
 import { handle, send } from "./_lib.js";
 import { findComps } from "./_comps.js";
 import { findSales } from "./_sales.js";
+import { findMarket } from "./_market.js";
 
 export default handle(async (req, res) => {
   if (req.method !== "GET") return send(res, 405, { error: "Use GET" });
@@ -10,5 +11,6 @@ export default handle(async (req, res) => {
   if (car.trim().length < 4) return send(res, 200, { comps: null });
   if (q.get("sales")) return send(res, 200, { sales: await findSales(car).catch((e) => { console.error("sales", e.message); return null; }) });
   const offer = {}; for (const k of ["msrp", "term", "monthly", "selling"]) if (q.get(k)) offer[k] = q.get(k);
-  send(res, 200, { comps: await findComps(car, offer) });
+  const [comps, market] = await Promise.all([findComps(car, offer), findMarket(car, { used: q.get("used") === "yes", odometer: q.get("odometer") }).catch((e) => { console.error("market", e.message); return null; })]);
+  send(res, 200, { comps, market });
 });
