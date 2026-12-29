@@ -218,3 +218,13 @@
 .miss{display:grid;gap:10px}.miss p{margin:0;font-size:14px;color:var(--dim)}.miss div{display:flex;flex-wrap:wrap;gap:8px}.miss .chip{min-height:44px;padding:0 14px;font-size:12px}
 .reply summary{cursor:pointer;font-weight:600;font-size:15px;min-height:44px;display:flex;align-items:center}.reply textarea{width:100%;font-size:14px;line-height:1.5;padding:12px;margin-bottom:10px;border-radius:var(--r)}
 @media (min-width:1000px){.gr .result{position:static}}
+
+.track.slim li>span:last-child{display:none}.track.slim li{padding:10px 0}
+@media (max-width:760px){.track.slim{border:0;margin-bottom:28px}.track.slim li{display:none;border:0;padding:0}.track.slim li.cur{display:grid}.track.slim::before{content:attr(data-step);font-family:var(--mono);font-size:12px;color:var(--dim);margin-bottom:6px}}
+.next{border:1px solid var(--signal);border-radius:8px;padding:24px;max-width:820px}.next .step{color:var(--signal);margin:0 0 8px}.next .mailbar{margin:20px 0 0}.next .mailbar .btn{min-height:52px}
+.bulk{margin-top:8px}.mail .bulk>summary{display:grid;grid-template-columns:1fr;gap:4px;padding:14px 16px;font-size:14px}.bulk>summary b{font-size:16px}.bulkin{padding:0 12px 12px}
+.hands,.more{margin-top:12px}.hands summary,.more>summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:15px}.hands summary{color:var(--dim);font-size:14px}
+.offer1{border:1px solid var(--line2);border-radius:8px;padding:24px;max-width:820px;display:grid;gap:12px}.offer1 p{margin:0}.offer1 .price{font-size:44px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}.offer1 .price small{font-size:17px;font-weight:400;color:var(--dim)}.offer1 .findings{padding:4px 0 0}
+.offer1 .cmp-wrap{margin-top:8px}.autoline{color:var(--dim)}
+@media (max-width:560px){.next,.offer1{padding:18px 16px}}
+.mail .bulk>summary::after{content:"Read them";font-size:13px;text-decoration:underline;text-underline-offset:3px;margin-top:4px}.mail .bulk[open]>summary::after{content:"Close"}.hands summary,.more>summary b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}

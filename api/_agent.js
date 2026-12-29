@@ -9,6 +9,7 @@ import { assign } from "./_admin/offer.js";
 import { SCHEMA } from "./grade.js";
 import { findComps } from "./_comps.js";
 import { findSales } from "./_sales.js";
+import { lineup } from "./_market.js";
 import { firstEmail, fromRequest, carText, SIGN } from "../assets/js/firstmail.js";
 import { cleanOffer, deriveOffer, gradeOffer, rankValue } from "../assets/js/grade.js";
 import { isTest } from "../assets/js/stats.js";
@@ -172,10 +173,7 @@ export async function autoSend(r) {
 // One email when something is waiting for the shopper, and at most one every three hours.
 async function remind(r) {
   if (isTest(r) || r.status === "closed") return;
-  if (!(r.consent || {}).forms_at && (r.agent || {}).state) {   // dealers we could only find a website form for: told once, after the second search is done
-    const f = (await db(`offers?request_id=eq.${r.id}&stage=in.(planned,passed)&visible=is.true&select=*`)).filter(needsForm), n = f.length;
-    if (n && f.every((o) => (o.agent || {}).again)) { r.consent = await setConsent(r.id, { forms_at: now() }) || r.consent; await sendOps({ to: r.email, replyTo: env("OPS_REPLY_TO", false) || undefined, subject: `${n} dealer${n > 1 ? "s" : ""} to reach through their website`, text: `Hi ${first(r)},\n\n${n > 1 ? `${n} dealers don't` : `${f[0].dealer} doesn't`} publish a sales email, so we lined up ${n > 1 ? "their website forms" : "the website form"} for you: the link, plus what to paste. It takes about a minute each. Their answers land on your page, and we take it from there.\n\n${ownUrl(r.id)}\n\nThat link lets you approve emails, so keep it to yourself.\n\nSpec Scout` }); }
-  } const at = (r.consent || {}).asked_at, l = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,kind,created_at`);
+  const at = (r.consent || {}).asked_at, l = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,kind,created_at`);
   if (!l.length || (at && (Date.now() - new Date(at) < 108e5 || !l.some((m) => m.created_at > at)))) return; const n = l.length, s = n > 1 ? "s" : "", firsts = l.every((m) => m.kind === "first");
   await setConsent(r.id, { asked_at: now() });
   await sendOps({ to: r.email, replyTo: env("OPS_REPLY_TO", false) || undefined, subject: firsts ? `${n} dealer email${s} ready for you to approve` : "A dealer reply needs your OK", text: `Hi ${first(r)},\n\n${firsts ? `We found dealers for your search and wrote ${n} email${s} asking for itemized quotes. Nothing goes out until you say so.` : `There ${n > 1 ? `are ${n} emails` : "is 1 email"} to dealers waiting for you. Read ${n > 1 ? "them" : "it"}, change anything you like, and send.`}\n\nReview and send:\n${ownUrl(r.id)}\n\nWant it hands-off? Press "Approve all from now on" there and follow-ups go out by themselves.\n\nThat link lets you approve emails, so keep it to yourself.\n\nSpec Scout` });
@@ -256,7 +254,10 @@ export async function takeReply(box, m, o) {
   if (x.kind === "auto_reply" && viaForm && !noreply) { const c = (r.cars || []).find((y) => carText(y) === o.car) || (r.cars || [])[0]; await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "reply", status: "draft", to_addr: m.from, subject: re(m.subject || o.car), body: withSign(firstEmail(fromRequest(r, c, o.voice || "friendly"))), flags: [] }); return 1; }
   if (["declined", "auto_reply"].includes(x.kind) || (viaForm && noreply)) return 1;
   const need = row.offer ? missing(row.offer) : [], facts = `${row.offer ? `Their quote: ${line({ ...saved, offer: row.offer, grade: row.grade })}` : "They haven't given numbers yet."}${need.length ? `\nMissing from their quote: ${need.join(", ")}` : ""}${row.offer && row.grade.asks.length ? `\nFair things to push on: ${row.grade.asks.join(" ")}` : ""}${(x.asks || []).length ? `\nThey asked: ${x.asks.join("; ")}` : ""}`, found = x.about_spec ? await lookup(o.car, m.text) : { text: "", now: "" };
-  if (found.now && !((r.cars || []).find((c) => carText(c) === o.car) || {}).now && !(r.agent || {}).fix) await patch("requests", `id=eq.${r.id}`, { agent: { ...(r.agent || {}), fix: { car: o.car, now: found.now, dealer: o.dealer } } });
+  if (found.now && !((r.cars || []).find((c) => carText(c) === o.car) || {}).now && !(r.agent || {}).fix) {
+    // Approving by hand: switch the car and have the corrections ready. Approving everything: ask first, because the corrections would go out on their own.
+    const fix = { car: o.car, now: found.now, dealer: o.dealer }; r.agent = { ...(r.agent || {}), fix }; await patch("requests", `id=eq.${r.id}`, { agent: r.agent }); if (!(r.consent || {}).auto) await correct(r, o.car, found.now, true).catch((e) => console.error("correct", e.message));
+  }
   const goal = viaForm ? "They only know the car from their website form. Thank them, answer what they asked, and give the full request: the terms, colors and must-haves, and an itemized quote by email." : "Answer what they asked from the facts, and ask for the itemized quote by email.";
   if (!row.offer || need.length || (x.asks || []).length || x.asks_if_person) await draft(r, saved, "reply", row.offer ? "Thank them, ask for the missing numbers and answer what they asked." : goal, facts + (found.text ? `\nChecked online:\n${found.text}` : ""), m.text, re(m.subject || o.car));
   return 1;
@@ -272,12 +273,18 @@ export async function redo(id, note) {
   const flags = [...vet(body, facts), ...open.map((q) => `they asked something only you can answer: ${q}`)]; await patch("agent_messages", `id=eq.${id}&status=eq.draft`, { body, flags }); return { ok: true, body, flags };
 }
 // ---------- 6. Pushing back with the best real quote ----------
+const fresh = (o) => { try { const g = o.grade || {}; return o.offer ? { ...o, grade: gradeOffer(o.offer, g.comps || g.sales || g.market ? { list: g.comps || [], discounts: [], sales: g.sales, market: g.market } : null) } : o; } catch { return o; } };
+// One concrete thing to ask for, so even a good quote gets an answer: a little more off the price, in a round number.
+export function target(o) {
+  const x = o.offer || {}, g = o.grade || { metrics: {} }, msrp = Number(x.msrp) || 0, off = msrp - (Number(x.selling) || 0), pct = g.metrics.discount; if (x.used || !msrp || !x.selling || pct == null || pct < 0 || pct >= 10) return "";
+  const next = Math.round((off + Math.max(500, msrp * 0.02)) / 500) * 500, k = x.type !== "buy" && x.term > 0 ? 1 / x.term + (Number(x.mf) || 0) : 0, usd = (n) => `$${Math.round(n).toLocaleString("en-US")}`; return next > off ? `Ask for ${usd(next)} off MSRP instead of ${usd(off)}${k ? `. That would lower the payment by about ${usd((next - off) * k)} a month` : ""}.` : "";
+}
 export async function press(r) {
-  const offers = (await db(`offers?request_id=eq.${r.id}&stage=in.(quoted,negotiating)&select=*`)).filter((o) => o.grade && rankValue(o.grade) != null).sort((a, b) => rankValue(a.grade) - rankValue(b.grade)), best = offers[0]; let n = 0; if (!best) return 0;
+  const offers = (await db(`offers?request_id=eq.${r.id}&stage=in.(quoted,negotiating)&select=*`)).map(fresh).filter((o) => o.grade && rankValue(o.grade) != null).sort((a, b) => rankValue(a.grade) - rankValue(b.grade)), best = offers[0]; let n = 0; if (!best) return 0;
   for (const o of offers) {
-    const mine = rankValue(o.grade), top = o.id === best.id, vs = top ? "" : `${best.id}:${Math.round(rankValue(best.grade))}`, key = top ? `own:${Math.round(mine)}` : vs; if ((o.agent || {}).pressed === key || missing(o.offer).length > 1 || (!top && mine < rankValue(best.grade) * 1.015) || (top && !o.grade.asks.length)) continue;
-    const facts = `Their quote: ${line(o)}${o.grade.asks.length ? `\nFair things to push on: ${o.grade.asks.join(" ")}` : ""}${top ? "" : `\nA real competing written quote: ${line(best)}`}`, [last] = await db(`agent_messages?offer_id=eq.${o.id}&direction=eq.in&select=body,subject&order=created_at.desc&limit=1`);
-    if (await draft(r, o, "press", top ? "Thank them for the quote and ask for the one or two improvements that matter most." : "Tell them about the better written quote and ask if they can beat it, or fix the parts of theirs that are out of line.", facts, last && last.body, re((last && last.subject) || o.car))) { n++; await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), pressed: key } }); }
+    const mine = rankValue(o.grade), top = o.id === best.id, vs = top ? "" : `${best.id}:${Math.round(rankValue(best.grade))}`, key = top ? `own:${Math.round(mine)}` : vs; if ((o.agent || {}).pressed === key || missing(o.offer).length > 1 || (!top && mine < rankValue(best.grade) * 1.015)) continue;
+    const aim = target(o), facts = `Their quote: ${line(o)}${o.grade.asks.length ? `\nFair things to push on: ${o.grade.asks.join(" ")}` : ""}${aim ? `\n${aim}` : ""}${top ? "" : `\nA real competing written quote: ${line(best)}`}`, [last] = await db(`agent_messages?offer_id=eq.${o.id}&direction=eq.in&select=body,subject&order=created_at.desc&limit=1`);
+    if (await draft(r, o, "press", top ? "Thank them for the quote. First ask about any cost that isn't in the payment, then make the one price request in the facts. If their email mentions another model year or another car they have, also ask for the same numbers on that one with every current rebate applied. Don't say it's the best quote so far." : "Tell them about the better written quote and ask if they can beat it, or fix the parts of theirs that are out of line.", facts, last && last.body, re((last && last.subject) || o.car))) { n++; await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), pressed: key } }); }
   }
   return n;
 }
@@ -314,16 +321,26 @@ export const needsForm = (o) => o.visible !== false && ((o.stage === "planned" &
 const formNote = (r, c) => withSign(firstEmail(fromRequest(r, c, "brief")));
 export const formFor = (r, o) => { const c = (r.cars || []).find((x) => carText(x) === o.car) || (r.cars || [])[0] || {}, ad = (o.agent || {}).ad || null, names = String(r.name || "").trim().split(/\s+/); return { id: o.id, dealer: o.dealer, city: o.dealer_city, url: (ad && ad.url) || (o.website ? `https://www.${o.website}/` : `https://www.google.com/search?q=${encodeURIComponent(`${o.dealer} ${o.dealer_city || ""} contact`)}`), exact: !!(ad && ad.url), color: ad ? ad.color : "", price: ad ? ad.price : null, first: names[0], last: names.slice(1).join(" "), zip: r.zip, email: `deals+${o.code || codeOf(o.id)}@specscout.io`, note: formNote(r, c), looking: o.stage === "planned" && !(o.agent || {}).again }; };
 // A trim turned out not to exist: from now on every email asks for the right car, and dealers who haven't answered get a short correction to approve.
-export async function correct(r, car, next) {
+export async function correct(r, car, next, self = false) {
   const name = str(next, 90).replace(/[<>\n]/g, " ").trim(), hit = (r.cars || []).find((c) => carText(c) === car); if (!hit || name.length < 4) return { error: "Tell us which car to ask for." }; const before = hit.now || car, cars = r.cars.map((c) => (c === hit ? { ...c, now: name } : c)); let n = 0;
-  await patch("requests", `id=eq.${r.id}`, { cars, agent: { ...(r.agent || {}), fix: { ...((r.agent || {}).fix || {}), car, done: true } } });
+  await patch("requests", `id=eq.${r.id}`, { cars, agent: { ...(r.agent || {}), fix: { ...((r.agent || {}).fix || {}), car, now: name, done: true, self } } });
   const terms = asked(r).replace(/^[^:.]*: /, "").replace(/ Wants .*$/, ""), out = (hit.out || []).length ? ` Any color except ${hit.out.join(", ").toLowerCase()}.` : "";
   for (const o of (await db(`offers?request_id=eq.${r.id}&visible=is.true&select=*`)).filter((x) => x.car === car)) {
     const l = await db(`agent_messages?offer_id=eq.${o.id}&direction=eq.out&status=in.(draft,sending,sent)&select=*`), d = l.find((x) => x.status === "draft");
     if (d && d.kind !== "nudge") { const swap = (t) => String(t).split(before).join(name); if (swap(d.body) !== d.body || swap(d.subject) !== d.subject) { await patch("agent_messages", `id=eq.${d.id}&status=eq.draft`, { body: swap(d.body), subject: d.kind === "first" ? swap(d.subject) : d.subject }); n++; } continue; }
-    if (o.stage !== "contacted" || !o.dealer_email || l.filter((x) => x.status === "sent").length !== 1) continue; if (d) await patch("agent_messages", `id=eq.${d.id}&status=eq.draft`, { status: "discarded" });
+    const sent = l.filter((x) => x.status === "sent"); if (o.stage !== "contacted" || !o.dealer_email || !sent.length || sent.some((x) => x.kind === "fix" || String(x.body).includes(name))) continue; if (d) await patch("agent_messages", `id=eq.${d.id}&status=eq.draft`, { status: "discarded" });
     await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "fix", status: "draft", to_addr: o.dealer_email, subject: re((l.find((x) => x.status === "sent") || {}).subject || o.car), body: `Hi again,\nQuick correction to my last email: I asked for the ${before}, which I've learned isn't sold any more. Could you quote the ${name} instead?${out} If it needs packages to match, please price each one separately.\nSame terms: ${terms} Itemized by email works best.\nThanks,\n${first(r)}`, flags: [] }); n++;
   } return { ok: true, drafts: n };
+}
+// The model has one version now and the shopper asked for another: no need to ask anyone.
+export async function stale(r) {
+  if (isTest(r) || (r.consent || {}).auto || (r.agent || {}).fix) return 0; let n = 0;
+  for (const c of r.cars || []) {
+    const e = !c.now && c.trim && c.trim !== "__other" ? lineup(c.make, c.model === "Other" ? c.other : c.model) : null; if (!e || e.trims.length !== 1 || !e.year || (c.year && Number(c.year) < e.year)) continue;
+    const one = e.trims[0].name, words = (s) => String(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), have = words(one); if (words(c.trim).every((w) => have.includes(w))) continue;
+    const got = await db(`offers?request_id=eq.${r.id}&stage=in.(quoted,negotiating)&select=car`), years = [...new Set([e.year, ...got.map((o) => Number((String(o.car).match(/^20\d\d/) || [])[0])).filter((y) => y > e.year && y < e.year + 2)])].join(" or ");
+    r.agent = { ...(r.agent || {}), fix: { car: carText(c) } }; await correct(r, carText(c), `${years} ${c.make} ${c.model === "Other" ? c.other : c.model} ${one}`, true); n++; break;
+  } return n;
 }
 // An address that bounced, or was never found, gets one more search. A new one becomes a draft for the shopper to approve.
 export async function secondLook(r) {
@@ -362,7 +379,10 @@ export async function tick() {
     }
     const box = await checkInbox().catch((e) => { console.error("inbox", e.message); return { read: 0, touched: [], can: null }; }); out.replies = box.read; out.canRead = box.can;
     for (const id of box.touched) { const [r] = await db(`requests?id=eq.${id}&select=*`); if (r && r.status !== "closed") { await press(r).catch((e) => console.error("press", e.message)); await tell(r); } }
-    for (const r of await db("requests?status=in.(outreach,comparing,negotiating)&select=*&limit=100")) await nudges(r).catch((e) => console.error("nudge", e.message));
+    const going = await db("requests?status=in.(outreach,comparing,negotiating)&select=*&order=created_at.desc&limit=100"); let wrote = 0;
+    for (const r of going) await stale(r).catch((e) => console.error("stale", e.message));
+    for (const r of going) if (wrote < 3 && r.status !== "outreach" && !box.touched.includes(r.id)) wrote += await press(r).catch((e) => { console.error("press", e.message); return 0; });   // a quote that never got an answer written
+    for (const r of going) await nudges(r).catch((e) => console.error("nudge", e.message));
     if (!out.prepared) for (const r of await db("requests?status=in.(reviewing,outreach,comparing,negotiating)&select=*&order=created_at.desc&limit=100")) if (!isTest(r) && (r.agent || {}).state && await secondLook(r).catch((e) => { console.error("second look", e.message); return 0; })) break;
     const fresh = await db(`agent_messages?status=eq.draft&created_at=gte.${before}&select=id,flags`), odd = fresh.filter((m) => (m.flags || []).some((f) => !/search result/.test(f))).length, ops = env("OPS_REPLY_TO", false); out.drafts = fresh.length; out.sent = 0;
     for (const r of await db("requests?status=in.(reviewing,outreach,comparing,negotiating)&select=*&order=created_at.desc&limit=100")) try { out.sent += await autoSend(r); await remind(r); } catch (e) { console.error("auto", e.message); }
@@ -372,7 +392,8 @@ export async function tick() {
 }
 // The shopper hears from us at the first quote and once there are three to compare, not once per dealer.
 async function tell(r) {
-  const q = (await db(`offers?request_id=eq.${r.id}&visible=is.true&select=grade,stage`)).filter((o) => o.grade && o.grade.grade && o.stage !== "passed").length, told = (r.agent || {}).told || 0, at = q >= 3 ? 3 : q >= 1 ? 1 : 0; if (at <= told) return;
+  const l = (await db(`offers?request_id=eq.${r.id}&visible=is.true&select=dealer,car,offer,grade,stage`)).filter((o) => o.grade && o.grade.grade && o.stage !== "passed").map(fresh).sort((a, b) => (rankValue(a.grade) ?? 1e9) - (rankValue(b.grade) ?? 1e9)), q = l.length, told = (r.agent || {}).told || 0, at = q >= 3 ? 3 : q >= 1 ? 1 : 0; if (at <= told) return;
   await patch("requests", `id=eq.${r.id}`, { agent: { ...(r.agent || {}), told: at } }); if (isTest(r)) return;
-  await sendOps({ to: r.email, replyTo: env("OPS_REPLY_TO", false) || undefined, subject: at === 3 ? "You have quotes to compare — Spec Scout" : "Your first quote is in — Spec Scout", text: `Hi ${first(r)},\n\n${at === 3 ? `${q} dealers have quoted. They're graded side by side on your page, and we're pushing back where the numbers are out of line.` : "The first dealer has quoted. It's graded on your page, and we're waiting on the others."}\n\n${ownUrl(r.id)}\n\nThat link lets you approve emails, so keep it to yourself.\n\nNothing is agreed without you.\n\nSpec Scout` });
+  const b = l[0], ready = (await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id`)).length, auto = !!(r.consent || {}).auto; if (ready) await setConsent(r.id, { asked_at: now() });
+  await sendOps({ to: r.email, replyTo: env("OPS_REPLY_TO", false) || undefined, subject: at === 3 ? "You have quotes to compare — Spec Scout" : "Your first quote is in — Spec Scout", text: `Hi ${first(r)},\n\n${at === 3 ? `${q} dealers have quoted. The best so far is ${b.dealer}:` : `${b.dealer} sent real numbers:`}\n\n${line(b)}\nOur grade: ${b.grade.grade} (${b.grade.verdict.toLowerCase()})\n\n${ready && !auto ? "Your reply asking for a better deal is already written. Read it and press Send:" : auto ? "We're asking for a better deal now. Follow along here:" : "See the details here:"}\n${ownUrl(r.id)}\n\nThat link lets you approve emails, so keep it to yourself. Nothing is agreed without you.\n\nSpec Scout` });
 }

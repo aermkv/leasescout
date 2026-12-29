@@ -13,7 +13,7 @@ const STEPS = [
   ["Best offers ready", "Pick one, or we keep pushing."]
 ];
 const STAGE_TO_STEP = [0, 1, 2, 3, 3, 4, 4]; // new reviewing outreach comparing negotiating delivered closed
-const OFFER_STAGE = { contacted: "Contacted", replied: "Replied", quoted: "Quoted", negotiating: "Negotiating", final: "Final offer", passed: "Passed" };
+const OFFER_STAGE = { contacted: "Waiting", replied: "Replied", quoted: "Quoted", negotiating: "Negotiating", final: "Final offer", passed: "Passed" };
 
 function demo() {
   const o = (x) => ({ ...x, grade: gradeOffer(x.offer) });
@@ -53,7 +53,7 @@ const wording = (x) => (x.flags || []).filter((f) => !/search result/.test(f)), 
 const rank = (x) => (check(x) ? 2 : ["domain", "name"].includes(x.addr) ? 1 : 0);
 const drafts = (d) => (d.mail ? d.mail.messages.filter((x) => x.status === "draft").sort((a, b) => rank(a) - rank(b)) : []), on = (x) => picks[x.id] ?? !check(x);
 const sendLabel = (d) => { const l = drafts(d), n = l.filter(on).length; return n ? `Send ${n === l.length && n > 1 ? "all " : ""}${n} email${n > 1 ? "s" : ""}` : "None switched on"; };
-const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", fix: "Correction", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
+const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Asking for a better deal", fix: "Correction", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
 function ownKey(id) {
   const h = (location.hash.match(/k=([\w-]{32})/) || [])[1]; try { if (h) localStorage.setItem("ss-own-" + id, h); OWN = h || localStorage.getItem("ss-own-" + id) || ""; } catch { OWN = h || ""; }
   if (h) history.replaceState(null, "", location.pathname + location.search);
@@ -72,7 +72,7 @@ const group = (name, n, text, list) => (n ? `<div class="grp"><h3>${name} <span>
 // What the dealer said, right above the answer to it.
 const theirs = (x) => { const m = DATA.mail.messages.filter((y) => y.offer_id === x.offer_id && y.direction === "in" && y.body).pop(); return m ? `<div class="msg in"><p class="mono faint">${esc(x.dealer || "Dealer")} · ${day(m.at)}</p><p>${esc(m.body)}</p></div>` : ""; };
 const card = (x) => { const l = drafts(DATA); return `<div class="dm${on(x) ? "" : " off"}" data-m="${x.id}"><label class="sw"><span class="mono">${on(x) ? "Send" : "Off"}</span><input type="checkbox" role="switch" data-pick ${on(x) ? "checked" : ""} aria-label="Send the email to ${esc(x.dealer || "this dealer")}"><i aria-hidden="true"></i></label>
-      <details class="why" ${shown[x.id] ?? (l.length === 1 || wording(x).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}${x.addr === "other" ? `<span class="warnline">This address may be shared by a group of dealers or belong to someone else. Make sure it's right.${where(x)}</span>` : x.addr === "domain" ? `<span class="okline">Address is at the dealer's own domain.${where(x)}</span>` : x.addr === "name" ? `<span class="okline">Address matches the dealer's name.${where(x)}</span>` : x.addr === "site" ? `<span class="okline">Address confirmed on the dealer's site</span>` : ""}</summary>
+      <details class="why" ${shown[x.id] ?? (l.length === 1 || (["reply", "press"].includes(x.kind) && l.filter((y) => ["reply", "press"].includes(y.kind)).length === 1) || wording(x).length || typed[x.id] != null) ? "open" : ""}><summary><b>${esc(x.dealer || "Dealer")}</b><span class="dim">${esc([KIND[x.kind] || "Email", x.city].filter(Boolean).join(" · "))}</span>${x.to ? `<span class="to">${esc(x.to)}</span>` : ""}${x.addr === "other" ? `<span class="warnline">This address may be shared by a group of dealers or belong to someone else. Make sure it's right.${where(x)}</span>` : x.addr === "domain" ? `<span class="okline">Address is at the dealer's own domain.${where(x)}</span>` : x.addr === "name" ? `<span class="okline">Address matches the dealer's name.${where(x)}</span>` : x.addr === "site" ? `<span class="okline">Address confirmed on the dealer's site</span>` : ""}</summary>
       <div class="draft">${theirs(x)}${wording(x).map((f) => `<p class="warnline">Check first: ${esc(f)}${/[.?!]$/.test(f) ? "" : "."}</p>`).join("")}${x.error ? `<p class="warnline">Didn't send: ${esc(x.error)}</p>` : ""}
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
         ${x.kind !== "first" ? `<div class="redo"><label class="mono faint" for="n-${x.id}">Not right? Say what to change</label><div><input id="n-${x.id}" type="text" maxlength="500" placeholder="Answer about colors, ask for the closest trim"><button type="button" class="btn small ghost" data-go="redo">Rewrite</button></div></div>` : ""}
@@ -82,27 +82,32 @@ const fixForm = (car, now, id) => `<div class="fix" data-fix="${esc(car)}"><labe
 const fixbar = (d) => (d.fix ? `<section class="sec notice"><h2 class="h3">${esc(d.fix.dealer || "A dealer")} says that car has changed</h2><p class="dim">You asked for the ${esc(d.fix.car)}. It looks like that version isn't sold new any more. Is this what we should ask everyone for?</p>${fixForm(d.fix.car, d.fix.now, "fix-now")}<button type="button" class="link" data-go="keep">Keep asking for the original</button></section>` : "");
 // Dealers with no address we can find: their own form, with everything ready to paste.
 const copyRow = (label, v) => (v ? `<div class="cp"><span class="mono faint">${label}</span><span>${esc(v)}</span><button type="button" class="link" data-copy="${esc(v)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>` : "");
-const formbox = (d) => { const all = d.forms || [], l = all.filter((f) => !f.looking), n = l.length; if (!all.length) return ""; if (!n) return `<p class="dim fine">We're still looking for a sales email at ${all.length} more dealer${all.length > 1 ? "s" : ""}.</p>`;
-  return `<section class="sec forms" id="forms"><div class="sec-h"><h2 class="h2">${n} to reach through their website</h2><p class="dim">${n > 1 ? "These dealers don't" : "This dealer doesn't"} publish a sales email. Send their form with the details below, about a minute each. Their answer comes back here, and we take the conversation from there.</p></div>
+const formbox = (d) => { const all = d.forms || [], l = all.filter((f) => !f.looking), n = l.length; if (!n) return "";
+  return `<section class="sec forms" id="forms"><details class="more" data-bulk="forms" ${shown.forms ? "open" : ""}><summary><b>Want more quotes?</b> <span class="dim">${n} more dealer${n > 1 ? "s" : ""} can only be reached through ${n > 1 ? "their websites" : "its website"}. Optional.</span></summary><p class="dim">It takes about a minute each. Their answer comes back here, and we take it from there.</p>
     ${l.map((f) => `<details class="why fm" data-form="${f.id}" ${shown[f.id] ? "open" : ""}><summary><b>${esc(f.dealer)}</b><span class="dim">${esc([f.city, f.exact && [f.color, f.price && "$" + f.price.toLocaleString("en-US")].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</span></summary><div class="fmin">
       <p><a class="btn small" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${f.exact ? "Open a matching car" : "Open their website"} <i class="arr" aria-hidden="true"></i></a></p>
       <p class="dim fine">${f.exact ? "Look for “Check availability” or “Get a quote”." : "Look for “Contact us” or “Get a quote”."} Choose email as the way to reach you, and leave the phone number blank if they let you.</p>
       ${copyRow("First name", f.first)}${copyRow("Last name", f.last)}${copyRow("Email", f.email)}${copyRow("ZIP", f.zip)}${copyRow("Message", f.note)}
       <p class="dim fine">Use that exact email address, so the reply finds your page. If their form won't take it, use deals@specscout.io. No room for a message? Send it anyway, and we'll follow up with the full request once they answer. Some forms ask you to agree to marketing calls or texts. That's your call, and you can skip any dealer.</p>
-      <button type="button" class="btn small ghost" data-go="form">I sent it</button></div></details>`).join("")}</section>`; };
+      <button type="button" class="btn small ghost" data-go="form">I sent it</button></div></details>`).join("")}</details></section>`; };
 function mailbox(d) {
   const m = d.mail;
   if (!m) return d.waiting ? `<aside class="note-us"><div class="mono">Waiting for approval</div><p>${d.waiting} email${d.waiting > 1 ? "s are" : " is"} ready to go to dealers. To approve, open the link we emailed you or <a class="link" href="/account">sign in</a>.</p></aside>` : "";
-  const l = drafts(d), odd = l.filter(check).length;
-  if (m.closed) return "";
-  return `<section class="sec mail" id="mail"><div class="sec-h"><h2 class="h2">${l.length ? `${l.length} email${l.length > 1 ? "s" : ""} for you to approve` : m.auto ? "Sending by itself" : "Nothing to approve"}</h2>
-    <p class="dim">${l.length ? `${l.length > 1 ? "Read them, change anything you like, and switch off any you don't want to send." : "Read it, change anything you like, then send."} Dealers see your name, not your email address or phone number.` : m.auto ? "Follow-ups and pushback go out without asking. Anything our checks flag still waits here for you." : d.offers.length ? "When a dealer replies, the next email shows up here for your OK." : "We're finding dealers with your car. The first emails usually take about 15 minutes, and we'll email you when they're ready."}</p></div>
+  const l = drafts(d); if (m.closed) return "";
+  const safe = l.filter((x) => !check(x)), odd = l.filter(check), talk = safe.filter((x) => ["reply", "press"].includes(x.kind)), rest = ["fix", "first", "nudge"].map((k) => [k, safe.filter((x) => x.kind === k)]).filter(([, g]) => g.length), n = l.length;
+  if (!n && m.auto) return `<section class="sec mail" id="mail"><p class="autoline">${said ? `<span class="say" role="status">${esc(said)}</span> ` : ""}Replies go out by themselves. Anything unusual waits here for you. <button type="button" class="link" data-go="auto" aria-pressed="true">Ask me first again</button></p></section>`;
+  if (!n) return `<section class="sec mail" id="mail"><h2 class="h2">Nothing to do right now</h2><p class="dim">${said ? `<span class="say" role="status">${esc(said)}</span> ` : ""}${d.offers.length ? "When a dealer answers, we write your reply and email you." : "We're finding dealers with your car. It usually takes about 15 minutes, and we'll email you."}</p></section>`;
+  const title = talk.length === 1 ? `Your reply to ${esc(talk[0].dealer || "the dealer")} is ready` : talk.length ? `${talk.length} replies are ready` : `${n} email${n > 1 ? "s are" : " is"} ready`, more = n - talk.length;
+  // Emails that all say the same thing are one line, not one card each.
+  const bulk = ([k, g]) => g.length === 1 ? card(g[0]) : `<details class="why bulk" data-bulk="${k}" ${shown[k] ? "open" : ""}><summary><b>${{ fix: `A correction to ${g.length} dealers`, first: `The first email to ${g.length} dealers`, nudge: `A follow-up to ${g.length} quiet dealers` }[k]}</b><span class="dim">${k === "fix" ? (d.fixed ? `The ${esc(d.fixed.car)} isn't sold new any more, so these ask for the ${esc(d.fixed.now)}.` : "These ask for the car you changed to.") : k === "first" ? "Everyone gets the same itemized request." : "They haven't answered in two days."}</span></summary><div class="bulkin">${g.map(card).join("")}</div></details>`;
+  return `<section class="sec mail next" id="mail"><div class="sec-h"><p class="mono step">Your next step</p><h2 class="h2">${title}</h2>
+    <p class="dim">${talk.length ? `Read it, change anything you like, and send.${more ? ` ${more} more email${more > 1 ? "s go" : " goes"} with it.` : ""}` : "Have a look, then send."} Dealers see your name, not your email or phone number.</p></div>
     ${m.test ? `<p class="note">This is a test request, so nothing here reaches a dealer.${d.request.sender === "gmail" ? " Emails go from your Gmail to your own address instead." : ""}</p>` : ""}
-    <div class="row mailbar">${l.length ? `<button type="button" class="btn" data-go="send" ${l.some(on) ? "" : "disabled"}><span>${sendLabel(d)}</span> <i class="arr" aria-hidden="true"></i></button>` : ""}<button type="button" class="btn ghost" data-go="auto" aria-pressed="${m.auto}">${m.auto ? "Ask me first again" : "Approve all from now on"}</button></div>
-    <p class="dim fine">${m.auto ? "On: approve all from now on." : "“Approve all from now on” sends what's ready to go, and later replies, without asking. Anything under “Check first” still waits for you. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time."}</p>
-    ${l.length ? `<p class="dim fine">${d.request.sender === "gmail" ? "These go out from your own Gmail address where you chose that, and otherwise from deals@specscout.io, always with your name on them." : "These go out from deals@specscout.io with your name on them."} Replies show up on this page.</p>` : ""}
+    ${talk.map(card).join("")}${rest.map(bulk).join("")}
+    ${odd.length ? group("Check first", odd.length, "These won't be sent unless you switch them on.", odd) : ""}
+    <div class="row mailbar"><button type="button" class="btn" data-go="send" ${l.some(on) ? "" : "disabled"}><span>${sendLabel(d)}</span> <i class="arr" aria-hidden="true"></i></button></div>
     <p class="say" role="status">${esc(said)}</p>
-    ${odd ? group("Ready to go", l.length - odd, "Switched on and ready to send.", l.filter((x) => !check(x))) + group("Check first", odd, "Switched off. Take a look, then switch on the ones you're happy with.", l.filter(check)) : l.map(card).join("")}</section>`;
+    ${m.auto ? `<p class="dim fine">Other replies go out by themselves. <button type="button" class="link" data-go="auto" aria-pressed="true">Ask me first again</button></p>` : `<details class="hands"><summary>Rather have us send replies for you?</summary><p class="dim fine">We'll send what's ready now and later replies without asking. Anything unusual still waits for you. It never accepts a price, pays a deposit or books a visit, and you can switch it off any time.</p><button type="button" class="btn small ghost" data-go="auto" aria-pressed="false">Send replies for me</button></details>`}</section>`;
 }
 // Every word both ways, under each dealer.
 const thread = (d, o) => { const l = d.mail ? d.mail.messages.filter((x) => x.offer_id === o.id && ["sent", "received"].includes(x.status)) : []; return l.length ? `<details class="thread"><summary>Read the conversation · ${l.length}</summary>${l.map((x) => `<div class="msg ${x.direction}"><p class="mono faint">${x.direction === "in" ? esc(o.dealer) : "You, via Spec Scout"} · ${day(x.at)}</p><p>${esc(x.body)}</p></div>`).join("")}</details>` : ""; };
@@ -121,6 +126,7 @@ async function load() {
   }
 }
 
+const carNow = (c) => c.now || carName(c);
 const carName = (c) => [c.year, c.make, c.model === "Other" ? c.other : c.model, c.trim].filter(Boolean).join(" ");
 const isBuy = (d) => d.request.deal_type === "buy";
 
@@ -193,6 +199,15 @@ function why(o) {
     ${o.note ? `<p class="onote">${esc(o.note)}</p>` : ""}</details>`;
 }
 
+// A single quote doesn't need a table. The price, what's good, what to watch, and everything else one tap away.
+function soloOffer(d, o) {
+  const x = o.offer || {}, g = o.grade, buy = isBuy(d), n = (v) => Number(v) || 0, f = [...g.findings.filter(([k]) => k === "bad" || k === "warn").slice(0, 2), ...g.findings.filter(([k]) => k === "good").slice(0, 2)], icon = { good: "✓", warn: "!", bad: "✕" };
+  const facts = buy ? [x.selling != null && `${money(x.selling)} for the car`, x.apr != null && `${x.apr}% APR`, g.metrics.payment && `about ${money(g.metrics.payment)}/mo`] : [`${money(n(x.das))} due at signing`, `${x.term} months`, x.miles && `${n(x.miles).toLocaleString("en-US")} miles a year`, (n(x.tax_amt) > 0 || (x.tax_in_monthly && x.tax_in_monthly !== "no")) && "tax included"];
+  return `<div class="offer1"><div class="ohead">${gradeBadge(g, true)}<div><b>${esc(o.dealer)}</b><span>${esc(o.car || "")}</span></div></div>
+    <p class="price">${buy ? `${money(g.metrics.otd)} <small>out the door</small>` : `${money(x.monthly)} <small>a month</small>`}</p><p class="dim">${facts.filter(Boolean).join(" · ")}</p>
+    <ul class="findings">${f.map(([lv, t]) => `<li class="${lv}"><i aria-hidden="true">${icon[lv]}</i><span>${esc(t)}</span></li>`).join("")}</ul>
+    <details class="more" data-bulk="solo" ${shown.solo ? "open" : ""}><summary><b>See every number</b></summary>${compareTable(d, [o])}<div class="whys">${why(o)}</div></details></div>`;
+}
 function render(d) {
   DATA = d;
   const r = d.request, st = STAGE_TO_STEP[r.stage] || 0, buy = isBuy(d);
@@ -204,16 +219,18 @@ function render(d) {
   $("#app").innerHTML = `
   ${d.demo ? `<p class="demo mono">Example page with made-up dealers and numbers. Yours looks like this once quotes come in.</p>` : ""}
   <section class="hero">
-    <div class="mono faint">${buy ? "Buy" : "Lease"} · ${esc((r.cars || []).map(carName).join(" vs. "))} · since ${day(r.created_at)}</div>
-    <h1 class="h1">${esc(headline(d, quoted))}</h1>
+    <div class="mono faint">${buy ? "Buy" : "Lease"} · ${esc((r.cars || []).map(carNow).join(" vs. "))} · since ${day(r.created_at)}</div>
+    <h1 class="h1">${esc(headline(d, quoted))}</h1>${d.offers.length && answered(d) ? `<p class="lede">${answered(d)} of ${reached(d)} dealers ${answered(d) === 1 ? "has" : "have"} answered.</p>` : ""}
   </section>
-  <ol class="track" aria-label="Progress">${STEPS.map(([t, s], i) => `<li class="${i < st ? "done" : i === st ? "cur" : ""}"${i === st ? ' aria-current="step"' : ""}><span class="dot" aria-hidden="true"></span><b>${t}</b><span>${s}</span></li>`).join("")}</ol>
+  <ol class="track slim" aria-label="Progress" data-step="Step ${st + 1} of ${STEPS.length}">${STEPS.map(([t, s], i) => `<li class="${i < st ? "done" : i === st ? "cur" : ""}"${i === st ? ' aria-current="step"' : ""}><span class="dot" aria-hidden="true"></span><b>${t}</b><span>${s}</span></li>`).join("")}</ol>
   ${r.user_note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(r.user_note)}</p></aside>` : ""}
-  ${fixbar(d)}${mailbox(d)}${formbox(d)}
-  ${quoted.length ? `<section class="sec${quoted.length > 1 ? "" : " solo"}"><div class="sec-h"><h2 class="h2">${quoted.length > 1 ? "Offers, side by side" : "Your first offer"}</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee. ${quoted.length > 1 ? "" : "More will line up beside this one as dealers reply. "}Open the grade below to see why.</p></div>
+  ${fixbar(d)}${mailbox(d)}
+  ${quoted.length === 1 ? `<section class="sec"><div class="sec-h"><h2 class="h2">Your first offer</h2></div>${soloOffer(d, quoted[0])}</section>` : quoted.length ? `<section class="sec"><div class="sec-h"><h2 class="h2">Offers, side by side</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee.</p></div>
     ${compareTable(d, quoted)}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
-  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${reached(d)} contacted so far. Each one got the same itemized ask.${d.offers.some((o) => o.bounced) ? ` ${d.offers.filter((o) => o.bounced).length} more bounced.` : ""}${!answered(d) ? " Many dealers take a day or two. If one stays quiet for two days, a follow-up is drafted for you." : ""}` : "Every dealer you email, with the full conversation."}</p></div>
-    ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
+  <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${reached(d)} contacted, ${answered(d)} answered.${d.offers.some((o) => o.bounced) ? ` ${d.offers.filter((o) => o.bounced).length} more bounced.` : ""}${!answered(d) ? " Many dealers take a day or two. If one stays quiet for two days, a follow-up is drafted for you." : ""}` : "Every dealer you email, with the full conversation."}</p></div>
+    ${d.offers.length ? (() => { const row = (o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`, quiet = d.offers.filter((o) => o.stage === "contacted" && !o.bounced), others = d.offers.filter((o) => !quiet.includes(o)); if (quiet.length < 3) return `<ul class="dealers">${d.offers.map(row).join("")}</ul>`;
+      return `${others.length ? `<ul class="dealers">${others.map(row).join("")}</ul>` : ""}<details class="more" data-bulk="quiet" ${shown.quiet ? "open" : ""}><summary><b>Waiting on ${quiet.length}</b> <span class="dim">${esc(quiet.map((o) => o.dealer).join(", "))}</span></summary><ul class="dealers">${quiet.map(row).join("")}</ul></details>`; })() : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
+  ${formbox(d)}
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div>
     <dl class="ask">
       ${(r.cars || []).map((c, i) => `<div><dt>${esc(c.make)}</dt><dd><b>${esc(carName(c))}</b>${[c.now && "Now asking for: " + c.now, c.pkgs && c.pkgs.length && "Packages: " + c.pkgs.join(", "), c.feats && c.feats.length && "Must have: " + c.feats.join(", "), c.out && c.out.length && "Not " + c.out.join(", ")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${d.own && KEY !== "demo" ? `<details class="chg"><summary>Change this car</summary><p class="dim fine">For a trim that isn't sold any more, or a better way to put it. Dealers who haven't answered get a short correction, and you approve it first.</p>${fixForm(carName(c), c.now || carName(c), "fix-" + i)}</details>` : ""}</dd></div>`).join("")}
@@ -226,7 +243,7 @@ function render(d) {
 }
 document.addEventListener("click", async (e) => { const b = e.target.closest("[data-copy]"); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Selected"; } setTimeout(() => { b.textContent = "Copy"; }, 1800); });
 document.addEventListener("input", (e) => { const m = e.target.closest("[data-m]"); if (m && e.target.matches("textarea")) typed[m.dataset.m] = e.target.value; });
-document.addEventListener("toggle", (e) => { const m = e.target.closest?.("[data-m]"); if (m && e.target.matches("details.why")) shown[m.dataset.m] = e.target.open; if (e.target.matches?.("[data-form]")) shown[e.target.dataset.form] = e.target.open; }, true);
+document.addEventListener("toggle", (e) => { const m = e.target.closest?.("[data-m]"); if (m && e.target.matches("details.why")) shown[m.dataset.m] = e.target.open; if (e.target.matches?.("[data-form]")) shown[e.target.dataset.form] = e.target.open; if (e.target.matches?.("[data-bulk]")) shown[e.target.dataset.bulk] = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-pick]")) return; const m = e.target.closest("[data-m]"), y = e.target.checked, b = document.querySelector("[data-go=send]");
   picks[m.dataset.m] = y; m.classList.toggle("off", !y); m.querySelector(".sw .mono").textContent = y ? "Send" : "Off"; b.disabled = !drafts(DATA).some(on); b.firstElementChild.textContent = sendLabel(DATA);

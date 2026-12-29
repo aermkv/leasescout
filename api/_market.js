@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { call, hasSource } from "./_listings.js";
 let TRIMS = {}; try { TRIMS = JSON.parse(readFileSync(new URL("../assets/data/trims.json", import.meta.url), "utf8")); } catch (e) { console.error("trims", e.message); }
 const flat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), has = (t, s) => (` ${t} `).includes(` ${flat(s)} `);
+export const lineup = (make, model) => TRIMS[`${make}|${model}`] || null;
 export function parseCar(car) {
   const t = flat(car), hit = Object.keys(TRIMS).filter((k) => { const [mk, md] = k.split("|"); return (has(t, mk) || (mk === "Mercedes-Benz" && /\bmercedes\b/.test(t)) || (mk === "Volkswagen" && /\bvw\b/.test(t)) || (mk === "Chevrolet" && /\bchevy\b/.test(t))) && has(t, md); }).sort((a, b) => b.length - a.length)[0]; if (!hit) return null;
   const [make, model] = hit.split("|"), e = TRIMS[hit], year = +(t.match(/\b(20[0-4]\d)\b/) || [0])[0] || null, words = t.split(" "), trim = (e.trims || []).map((x) => ({ x, w: flat(x.name).split(" ") })).filter(({ w }) => w.every((y) => words.includes(y) || t.replace(/ /g, "").includes(y))).sort((a, b) => b.w.length - a.w.length)[0];
