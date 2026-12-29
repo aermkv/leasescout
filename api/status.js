@@ -3,6 +3,7 @@
 import { handle, send, readJson, db, viewToken, ownKey, siteUrl, env } from "./_lib.js";
 import { whoIs } from "./account.js";
 import { approve, autoSend, setConsent, withSign, trust, redo, correct, formSent, formFor, needsForm } from "./_agent.js";
+import { forShopper, latest } from "./_learn.js";
 import { isTest } from "../assets/js/stats.js";
 import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
 import { photos } from "./_listings.js";
@@ -30,7 +31,7 @@ export default handle(async (req, res) => {
     const mine = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,body`);
     if (b.form) { const x = await formSent(r, String(b.form)); return send(res, x.error ? 400 : 200, x); }
     if (b.fix) { if (b.fix.keep) { await db(`requests?id=eq.${r.id}`, { method: "PATCH", body: { agent: { ...(r.agent || {}), fix: { ...((r.agent || {}).fix || {}), done: true } } } }); return send(res, 200, { ok: true, drafts: 0 }); } const x = await correct(r, String(b.fix.car || ""), String(b.fix.now || "")); return send(res, x.error ? 400 : 200, x); }
-    if (b.redo) { if (!mine.some((x) => x.id === b.redo)) return send(res, 404, { error: "We couldn't find that email." }); const x = await redo(b.redo, String(b.note || "").trim().slice(0, 500)); return send(res, x.error ? 400 : 200, x); }
+    if (b.redo) { if (!mine.some((x) => x.id === b.redo)) return send(res, 404, { error: "We couldn't find that email." }); const x = await redo(b.redo, String(b.note || "").trim().slice(0, 500), b.answer && typeof b.answer === "object" ? { q: String(b.answer.q || ""), a: String(b.answer.a || "").trim() } : null); return send(res, x.error ? 400 : 200, x); }
     if (b.drop) { if (mine.some((x) => x.id === b.drop)) await db(`agent_messages?id=eq.${b.drop}&status=eq.draft`, { method: "PATCH", body: { status: "discarded" } }); return send(res, 200, { ok: true }); }
     if (typeof b.auto === "boolean") { const consent = await setConsent(r.id, { auto: b.auto, auto_at: new Date().toISOString() }); return send(res, 200, { auto: b.auto, sent: b.auto ? await autoSend({ ...r, consent }) : 0 }); }
     const items = [];
@@ -94,6 +95,6 @@ export default handle(async (req, res) => {
     own, waiting, ...(own ? { forms: isTest(r) || r.status === "closed" ? [] : names.filter(needsForm).map((o) => formFor(r, o)), fix: (r.agent || {}).fix && !r.agent.fix.done && r.agent.fix.now ? r.agent.fix : null, fixed: (r.agent || {}).fix && r.agent.fix.done && r.agent.fix.self ? r.agent.fix : null, mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), ...(x.status === "draft" ? { body: withSign(x.body, x.kind) } : {}), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, addr: x.direction === "out" && x.kind === "first" ? trust(o, x) : "" }; }) } } : {}),
     request: { ...pick(r, ["created_at", "zip", "radius_mi", "deal_type", "deal", "months", "miles", "due_at_signing", "timing", "sender", "cars", "user_note"]),
       name: String(r.name || "").split(" ")[0], stage: Math.max(0, STAGES.indexOf(r.status)) },
-    offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])).map((o, i) => ({ ...o, bounced: !!(offers[i].agent || {}).bounced })), best: ranked[0] ? ranked[0].id : null
+    offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])).map((o, i) => ({ ...o, bounced: !!(offers[i].agent || {}).bounced, ...(own ? { read: forShopper(latest(offers[i])) } : {}) })), best: ranked[0] ? ranked[0].id : null
   });
 });
