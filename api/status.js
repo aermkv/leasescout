@@ -9,7 +9,7 @@ import { photos } from "./_listings.js";
 import { factory, settle } from "./_options.js";
 import { guides, learn } from "./_guide.js";
 import { sendOps } from "./_mail.js";
-import { rankValue } from "../assets/js/grade.js";
+import { gradeOffer, rankValue } from "../assets/js/grade.js";
 import crypto from "node:crypto";
 
 const eqs = (x, y) => { const a = Buffer.from(String(x || "")), b = Buffer.from(String(y || "")); return a.length === b.length && crypto.timingSafeEqual(a, b); };
@@ -84,6 +84,8 @@ export default handle(async (req, res) => {
   if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) { const g = await guides(s); return send(res, 200, publicFinder({ ...s, guides: g.have, learn: g.need, learning: g.busy })); } }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note,agent&order=created_at.asc`);
+  // Graded fresh on every visit, so a grader fix reaches quotes that came in earlier. The comparison offers saved with the grade are kept.
+  for (const o of offers) if (o.offer && o.grade && o.grade.grade) { try { const g = o.grade; o.grade = gradeOffer(o.offer, g.comps || g.sales || g.market ? { list: g.comps || [], discounts: [], sales: g.sales, market: g.market } : null); } catch (e) { console.error("regrade", e.message); } }
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
   const pick = (o, keys) => Object.fromEntries(keys.map((x) => [x, o[x]]));
   const own = isOwner(req, r), msgs = await db(`agent_messages?request_id=eq.${m[1]}&status=neq.discarded&select=id,offer_id,created_at,sent_at,direction,kind,status,to_addr,subject,body,flags,error&order=created_at.asc&limit=300`).catch(() => []), waiting = msgs.filter((x) => x.status === "draft").length;
