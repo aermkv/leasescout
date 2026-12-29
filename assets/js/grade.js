@@ -87,11 +87,13 @@ function paymentsAfter(o, term) {
   if (n != null && n > 0 && n <= term) return n;
   return term - (o.first_in_das !== false && o.first_in_das !== "no" && das > 0 && das >= m * 0.98 ? 1 : 0);
 }
+// Sales tax given in dollars and rolled into the lease: what it adds to each month, so offers compare before tax.
+const rolledTax = (o, term) => { const t = num(o.tax_amt), taxed = o.tax_in_monthly && o.tax_in_monthly !== "no"; return !(t > 0) || taxed || !(num(o.monthly) > 0) ? 0 : (num(o.das) || 0) >= t ? t / term : t * (1 / term + (num(o.mf) > 0 && num(o.mf) < 0.05 ? num(o.mf) : 0)); };
 // Effective monthly cost before sales tax, as a % of MSRP: the number offers on the same model are compared by.
 export function effectivePct(o) {
   const m = num(o.monthly), msrp = num(o.msrp), term = num(o.term) || 36; if (!m || !msrp) return null;
   const tax = num(o.tax) || (o.tax_in_monthly && o.tax_in_monthly !== "no" ? num(o.tax_rate) || 7 : 0);
-  return round((m / (1 + tax / 100) * paymentsAfter(o, term) + (num(o.das) || 0)) / term / msrp * 100, 3);
+  return round(((m / (1 + tax / 100) * paymentsAfter(o, term) + (num(o.das) || 0)) / term - rolledTax(o, term)) / msrp * 100, 3);
 }
 const REL_CURVE = [[0.9, 0], [1, 5], [1.1, 14], [1.2, 26], [1.35, 42], [1.5, 50]];
 const curve = (C, p) => { if (p <= C[0][0]) return C[0][1]; for (let i = 1; i < C.length; i++) { const [x1, y1] = C[i], [x0, y0] = C[i - 1]; if (p <= x1) return y0 + (y1 - y0) * (p - x0) / (x1 - x0); } return C[C.length - 1][1]; };
@@ -159,7 +161,8 @@ export function gradeLease(o, comps) {
 
   if (dasIn == null) { F.push(["warn", "Due at signing isn't listed, so the real cost could be higher than this."]); A.push("The total due at signing, itemized."); add(-3, true); }
   if (msrp != null) {
-    const r = eff / msrp; metrics.onePct = round(r * 100, 2);
+    const inTax = rolledTax(o, term), r = (eff - inTax) / msrp; if (inTax) { metrics.beforeTax = round(eff - inTax); F.push(["info", `About ${money(inTax)} of that is sales tax (${money(num(o.tax_amt))} in all). Before tax it's ${money(eff - inTax)}/mo, the number to compare with ads and other quotes.`]); }
+    metrics.onePct = round(r * 100, 2);
     const miles = num(o.miles) || 10000;
     const note = miles > 12000 ? ` (with ${miles.toLocaleString()} miles a year, a little higher is fair)` : "";
     const p = r * 100, mk = marketFindings(o, comps, msrp, F, A, metrics);
@@ -210,6 +213,12 @@ export function gradeLease(o, comps) {
     const base = (adjCap - residual) / term + (adjCap + residual) * mf, gap = (monthly / (1 + rate) - base) * term;
     metrics.mathMonthly = round(base);
     if (gap > Math.max(400, base * term * 0.02)) { F.push(["warn", `The dealer's own numbers work out to about ${money(base)}/mo, ${money(gap / term)}/mo less than quoted${taxed ? "" : " (sales tax could explain some of it)"}.`]); A.push("Show the payment math line by line: net cap cost, residual, money factor and tax."); add(taxed ? -10 : -4); }
+    else if (gap < -Math.max(400, base * term * 0.02)) {
+      // The payment is lower than the stated cap cost gives: usually a rebate not yet taken off, or fees that will be collected separately.
+      const k = 1 / term + mf, short = -gap / term / k, reb = num(o.rebates) || 0, left = reb && short > reb - 60 ? short - reb : short;
+      if (left < 60) F.push(["good", `The payment matches the dealer's own numbers once the ${money(reb)} rebate comes off.`]);
+      else { metrics.notInPayment = Math.round(left); F.push(["warn", `About ${money(left)} of the costs on this quote ${reb && short > reb - 60 ? `(after the ${money(reb)} rebate) ` : ""}isn't in the payment. It may be fees you'd pay separately${das ? "" : ", even though the quote says nothing is due"}.`]); A.push(`Is the ${money(left)} in fees that isn't in the payment due at signing, or waived?`); add(-3); }
+    }
     else F.push(["good", "The payment matches the dealer's own cap cost, residual and money factor."]);
   } else if (selling != null && residual != null && mf != null) {
     const cap = selling + (num(o.acq_fee) || 0) + (num(o.doc_fee) || 0) + (num(o.addons) || 0) - (num(o.rebates) || 0);

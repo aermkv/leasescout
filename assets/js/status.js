@@ -149,7 +149,7 @@ function compareTable(d, quoted) {
   // A blank means the dealer didn't say, which isn't the same as zero.
   const NA = `<span class="dim">Not given yet</span>`, val = (v, f = money) => (v != null ? f(v) : NA);
   const extras = (o) => O(o).addons ? `<span class="flag">${money(O(o).addons)}</span>` : O(o).addons === 0 ? "None" : `<span class="dim">None mentioned</span>`;
-  const off = (yes, text) => (yes ? `<small class="flag">You asked for ${text}</small>` : ""), taxed = (o) => O(o).tax_in_monthly && O(o).tax_in_monthly !== "no";
+  const off = (yes, text) => (yes ? `<small class="flag">You asked for ${text}</small>` : ""), taxed = (o) => (O(o).tax_in_monthly && O(o).tax_in_monthly !== "no") || Number(O(o).tax_amt) > 0;
   // One payment at signing is normal on a $0-down lease, so only flag more than that.
   const dueOver = (o) => /\d/.test(ask.due_at_signing || "") && n(O(o).das) > n(ask.due_at_signing) + n(O(o).monthly) * 1.02;
   const rows = buy ? [
@@ -161,7 +161,7 @@ function compareTable(d, quoted) {
     ["APR", (o) => O(o).apr != null ? O(o).apr + "%" : NA],
     ["Est. monthly", (o) => o.grade.metrics.payment ? money(o.grade.metrics.payment) + (O(o).term ? `<small>${O(o).term} mo</small>` : "") : "—"]
   ] : [
-    ["Effective / mo", (o) => `<b class="big">${money(o.grade.metrics.effective)}</b><small>${n(O(o).das) ? "includes money due at signing" : "nothing due at signing"}</small><small>${taxed(o) ? "tax included" : "tax not confirmed"}</small>`],
+    ["Effective / mo", (o) => `<b class="big">${money(o.grade.metrics.effective)}</b><small>${n(O(o).das) ? "includes money due at signing" : "nothing due at signing"}</small><small>${o.grade.metrics.beforeTax ? `tax included; ${money(o.grade.metrics.beforeTax)} before tax` : taxed(o) ? "tax included" : "tax not confirmed"}</small>`],
     ["Monthly", (o) => money(O(o).monthly)],
     ["Due at signing", (o) => val(O(o).das) + off(dueOver(o), esc(ask.due_at_signing))],
     ["Term · miles", (o) => `${O(o).term || "—"} mo${O(o).miles ? " · " + Number(O(o).miles).toLocaleString() : ""}${off(O(o).miles && n(ask.miles) > n(O(o).miles), `${esc(ask.miles)} miles`)}`],
