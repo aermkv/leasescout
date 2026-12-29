@@ -6,7 +6,7 @@ export const carText = (c) => (c.year ? c.year + " " : "") + carName(c) + (c.tri
 export const SIGN = "I'm the buyer. Spec Scout helps me collect and compare written quotes.";
 // x: { type, car, tone, name, zip, pay, term, cashDown, apr, trade, tradeCar, tradeOwed, terms[], promo, miles, down, incent[], noAddons }
 export function firstEmail(x) {
-  const car = x.car ? carText(x.car) : "UX 300h Premium", stock = x.car && x.car.vin ? ` (VIN ${x.car.vin})` : "", n = x.name, t = x.tone; let base;
+  const car = x.car ? x.car.now || carText(x.car) : "UX 300h Premium", stock = x.car && x.car.vin ? ` (VIN ${x.car.vin})` : "", n = x.name, t = x.tone; let base;
   if (x.type === "buy") {
     const how = x.pay === "Cash" ? "paying cash" : x.pay === "My own loan" ? "with my own financing" : `financing over ${x.term} months with ${x.cashDown} down`;
     const tr = x.trade ? " I also have a trade-in" + (x.tradeCar ? ": " + x.tradeCar : "") + "." : "";

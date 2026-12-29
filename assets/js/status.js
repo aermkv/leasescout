@@ -53,7 +53,7 @@ const wording = (x) => (x.flags || []).filter((f) => !/search result/.test(f)), 
 const rank = (x) => (check(x) ? 2 : ["domain", "name"].includes(x.addr) ? 1 : 0);
 const drafts = (d) => (d.mail ? d.mail.messages.filter((x) => x.status === "draft").sort((a, b) => rank(a) - rank(b)) : []), on = (x) => picks[x.id] ?? !check(x);
 const sendLabel = (d) => { const l = drafts(d), n = l.filter(on).length; return n ? `Send ${n === l.length && n > 1 ? "all " : ""}${n} email${n > 1 ? "s" : ""}` : "None switched on"; };
-const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
+const KIND = { first: "First email", nudge: "Follow-up", reply: "Reply", press: "Pushback", fix: "Correction", dealer: "Dealer", shopper: "You", bounce: "Bounced" };
 function ownKey(id) {
   const h = (location.hash.match(/k=([\w-]{32})/) || [])[1]; try { if (h) localStorage.setItem("ss-own-" + id, h); OWN = h || localStorage.getItem("ss-own-" + id) || ""; } catch { OWN = h || ""; }
   if (h) history.replaceState(null, "", location.pathname + location.search);
@@ -77,6 +77,19 @@ const card = (x) => { const l = drafts(DATA); return `<div class="dm${on(x) ? ""
         <label class="mono faint" for="t-${x.id}">${esc(x.subject)}</label><textarea id="t-${x.id}" maxlength="3000">${esc(typed[x.id] ?? x.body)}</textarea>
         ${x.kind !== "first" ? `<div class="redo"><label class="mono faint" for="n-${x.id}">Not right? Say what to change</label><div><input id="n-${x.id}" type="text" maxlength="500" placeholder="Answer about colors, ask for the closest trim"><button type="button" class="btn small ghost" data-go="redo">Rewrite</button></div></div>` : ""}
         <button type="button" class="link" data-go="drop">Delete this draft</button></div></details></div>`; };
+// A dealer said the trim isn't sold any more: one decision, then everyone is asked for the right car.
+const fixForm = (car, now, id) => `<div class="fix" data-fix="${esc(car)}"><label class="mono faint" for="${id}">Ask dealers for</label><div><input id="${id}" type="text" maxlength="90" value="${esc(now)}"><button type="button" class="btn small" data-go="fix">Update and draft corrections</button></div></div>`;
+const fixbar = (d) => (d.fix ? `<section class="sec notice"><h2 class="h3">${esc(d.fix.dealer || "A dealer")} says that car has changed</h2><p class="dim">You asked for the ${esc(d.fix.car)}. It looks like that version isn't sold new any more. Is this what we should ask everyone for?</p>${fixForm(d.fix.car, d.fix.now, "fix-now")}<button type="button" class="link" data-go="keep">Keep asking for the original</button></section>` : "");
+// Dealers with no address we can find: their own form, with everything ready to paste.
+const copyRow = (label, v) => (v ? `<div class="cp"><span class="mono faint">${label}</span><span>${esc(v)}</span><button type="button" class="link" data-copy="${esc(v)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>` : "");
+const formbox = (d) => { const all = d.forms || [], l = all.filter((f) => !f.looking), n = l.length; if (!all.length) return ""; if (!n) return `<p class="dim fine">We're still looking for a sales email at ${all.length} more dealer${all.length > 1 ? "s" : ""}.</p>`;
+  return `<section class="sec forms" id="forms"><div class="sec-h"><h2 class="h2">${n} to reach through their website</h2><p class="dim">${n > 1 ? "These dealers don't" : "This dealer doesn't"} publish a sales email. Send their form with the details below, about a minute each. Their answer comes back here, and we take the conversation from there.</p></div>
+    ${l.map((f) => `<details class="why fm" data-form="${f.id}" ${shown[f.id] ? "open" : ""}><summary><b>${esc(f.dealer)}</b><span class="dim">${esc([f.city, f.exact && [f.color, f.price && "$" + f.price.toLocaleString("en-US")].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</span></summary><div class="fmin">
+      <p><a class="btn small" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${f.exact ? "Open a matching car" : "Open their website"} <i class="arr" aria-hidden="true"></i></a></p>
+      <p class="dim fine">${f.exact ? "Look for “Check availability” or “Get a quote”." : "Look for “Contact us” or “Get a quote”."} Choose email as the way to reach you, and leave the phone number blank if they let you.</p>
+      ${copyRow("First name", f.first)}${copyRow("Last name", f.last)}${copyRow("Email", f.email)}${copyRow("ZIP", f.zip)}${copyRow("Message", f.note)}
+      <p class="dim fine">Use that exact email address, so the reply finds your page. If their form won't take it, use deals@specscout.io. No room for a message? Send it anyway, and we'll follow up with the full request once they answer. Some forms ask you to agree to marketing calls or texts. That's your call, and you can skip any dealer.</p>
+      <button type="button" class="btn small ghost" data-go="form">I sent it</button></div></details>`).join("")}</section>`; };
 function mailbox(d) {
   const m = d.mail;
   if (!m) return d.waiting ? `<aside class="note-us"><div class="mono">Waiting for approval</div><p>${d.waiting} email${d.waiting > 1 ? "s are" : " is"} ready to go to dealers. To approve, open the link we emailed you or <a class="link" href="/account">sign in</a>.</p></aside>` : "";
@@ -195,14 +208,14 @@ function render(d) {
   </section>
   <ol class="track" aria-label="Progress">${STEPS.map(([t, s], i) => `<li class="${i < st ? "done" : i === st ? "cur" : ""}"${i === st ? ' aria-current="step"' : ""}><span class="dot" aria-hidden="true"></span><b>${t}</b><span>${s}</span></li>`).join("")}</ol>
   ${r.user_note ? `<aside class="note-us"><div class="mono">From Spec Scout</div><p>${esc(r.user_note)}</p></aside>` : ""}
-  ${mailbox(d)}
+  ${fixbar(d)}${mailbox(d)}${formbox(d)}
   ${quoted.length ? `<section class="sec${quoted.length > 1 ? "" : " solo"}"><div class="sec-h"><h2 class="h2">${quoted.length > 1 ? "Offers, side by side" : "Your first offer"}</h2><p class="dim">Every quote is graded on the same math: the real cost, the discount, the rate and every fee. ${quoted.length > 1 ? "" : "More will line up beside this one as dealers reply. "}Open the grade below to see why.</p></div>
     ${compareTable(d, quoted)}<div class="whys">${quoted.map(why).join("")}</div></section>` : ""}
   <section class="sec"><div class="sec-h"><h2 class="h2">Dealers</h2><p class="dim">${d.offers.length ? `${reached(d)} contacted so far. Each one got the same itemized ask.${d.offers.some((o) => o.bounced) ? ` ${d.offers.filter((o) => o.bounced).length} more bounced.` : ""}${!answered(d) ? " Many dealers take a day or two. If one stays quiet for two days, a follow-up is drafted for you." : ""}` : "Every dealer you email, with the full conversation."}</p></div>
     ${d.offers.length ? `<ul class="dealers">${d.offers.map((o) => `<li><span class="pill ${o.stage}">${o.bounced ? "Bounced" : OFFER_STAGE[o.stage] || o.stage}</span><span class="dn"><b>${esc(o.dealer)}</b><span>${esc([o.dealer_city, o.car].filter(Boolean).join(" · "))}</span>${o.note && !(o.grade && o.grade.grade) ? `<span class="onote">${esc(o.note)}</span>` : ""}${thread(d, o)}</span>${o.grade && o.grade.grade ? gradeBadge(o.grade) : `<span></span>`}</li>`).join("")}</ul>` : `<p class="empty">${d.waiting ? "Dealers appear here once you send." : "No dealers yet."}</p>`}</section>
   <section class="sec"><div class="sec-h"><h2 class="h2">What you asked for</h2></div>
     <dl class="ask">
-      ${(r.cars || []).map((c) => `<div><dt>${esc(c.make)}</dt><dd><b>${esc(carName(c))}</b>${[c.pkgs && c.pkgs.length && "Packages: " + c.pkgs.join(", "), c.feats && c.feats.length && "Must have: " + c.feats.join(", "), c.out && c.out.length && "Not " + c.out.join(", ")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</dd></div>`).join("")}
+      ${(r.cars || []).map((c, i) => `<div><dt>${esc(c.make)}</dt><dd><b>${esc(carName(c))}</b>${[c.now && "Now asking for: " + c.now, c.pkgs && c.pkgs.length && "Packages: " + c.pkgs.join(", "), c.feats && c.feats.length && "Must have: " + c.feats.join(", "), c.out && c.out.length && "Not " + c.out.join(", ")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}${d.own && KEY !== "demo" ? `<details class="chg"><summary>Change this car</summary><p class="dim fine">For a trim that isn't sold any more, or a better way to put it. Dealers who haven't answered get a short correction, and you approve it first.</p>${fixForm(carName(c), c.now || carName(c), "fix-" + i)}</details>` : ""}</dd></div>`).join("")}
       <div><dt>${buy ? "Payment" : "Terms"}</dt><dd>${esc(terms)}</dd></div>
       <div><dt>Area</dt><dd>${esc(r.zip)} · ${r.radius_mi ? "within " + r.radius_mi + " miles" : "anywhere in the US"}</dd></div>
       ${deal.credit || deal.incentives?.length || deal.no_addons ? `<div><dt>Extras</dt><dd>${esc([deal.credit && "Credit: " + deal.credit, ...(deal.incentives || []), deal.no_addons && "No dealer add-ons"].filter(Boolean).join(" · "))}</dd></div>` : ""}
@@ -210,15 +223,19 @@ function render(d) {
   <footer class="foot"><p>Questions or changes? Reply to any of our emails, or write <a href="mailto:hello@specscout.io">hello@specscout.io</a>. Nothing is signed or committed without you.</p>
     <p><a class="link" href="/grade">Have a written offer from somewhere else? Grade it <i class="arr" aria-hidden="true"></i></a></p></footer>`;
 }
+document.addEventListener("click", async (e) => { const b = e.target.closest("[data-copy]"); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; } catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Selected"; } setTimeout(() => { b.textContent = "Copy"; }, 1800); });
 document.addEventListener("input", (e) => { const m = e.target.closest("[data-m]"); if (m && e.target.matches("textarea")) typed[m.dataset.m] = e.target.value; });
-document.addEventListener("toggle", (e) => { const m = e.target.closest?.("[data-m]"); if (m && e.target.matches("details.why")) shown[m.dataset.m] = e.target.open; }, true);
+document.addEventListener("toggle", (e) => { const m = e.target.closest?.("[data-m]"); if (m && e.target.matches("details.why")) shown[m.dataset.m] = e.target.open; if (e.target.matches?.("[data-form]")) shown[e.target.dataset.form] = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-pick]")) return; const m = e.target.closest("[data-m]"), y = e.target.checked, b = document.querySelector("[data-go=send]");
   picks[m.dataset.m] = y; m.classList.toggle("off", !y); m.querySelector(".sw .mono").textContent = y ? "Send" : "Off"; b.disabled = !drafts(DATA).some(on); b.firstElementChild.textContent = sendLabel(DATA);
 });
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-go]"); if (!b || /…$/.test(said)) return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = DATA.mail.messages.filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
+  const b = e.target.closest("[data-go]"); if (!b || /…$/.test(said)) return; const go = b.dataset.go, box = b.closest("[data-m]"), id = box && box.dataset.m, l = ((DATA.mail || {}).messages || []).filter((x) => x.status === "draft"), item = (x) => ({ id: x.id, ...(typed[x.id] != null ? { body: typed[x.id] } : {}) });
   if (go === "send") act({ approve: l.filter(on).map(item) }, sentLine);
+  if (go === "fix") { const f = b.closest("[data-fix]"), now = f.querySelector("input").value.trim(); if (now.length < 4) return f.querySelector("input").focus(); return act({ fix: { car: f.dataset.fix, now } }, (j) => j.drafts ? `Updated. ${j.drafts} email${j.drafts > 1 ? "s" : ""} now ask${j.drafts > 1 ? "" : "s"} for the right car. Read and send below.` : "Updated. Every new email asks for that car."); }
+  if (go === "keep") return act({ fix: { keep: true } }, () => "OK. We'll keep asking for the original.");
+  if (go === "form") return act({ form: b.closest("[data-form]").dataset.form }, () => "Noted. When they answer, the conversation picks up here.");
   if (go === "redo") { const note = box.querySelector(".redo input").value.trim(); if (!note) { box.querySelector(".redo input").focus(); return; } shown[id] = true; act({ redo: id, note }, () => { delete typed[id]; delete picks[id]; return "Rewritten. Give it a read."; }); return; }
   if (go === "drop") act({ drop: id }, () => "Deleted. It won't be sent.");
   if (go === "auto") act({ auto: !DATA.mail.auto }, (j) => j.auto ? `On.${j.sent ? ` ${j.sent} sent just now.` : ""} You can switch it off here any time.` : "Off. We'll ask before each email.");

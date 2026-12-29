@@ -2,7 +2,7 @@
 // Car finder requests use the same links; POST { k, match, pick } saves "Interested" or "Not for me" on one of their cars.
 import { handle, send, readJson, db, viewToken, ownKey, siteUrl, env } from "./_lib.js";
 import { whoIs } from "./account.js";
-import { approve, autoSend, setConsent, withSign, trust, redo } from "./_agent.js";
+import { approve, autoSend, setConsent, withSign, trust, redo, correct, formSent, formFor, needsForm } from "./_agent.js";
 import { isTest } from "../assets/js/stats.js";
 import { publicFinder, book, due, search, goneNow, readSome, regrade, buildSome } from "./_finder.js";
 import { photos } from "./_listings.js";
@@ -23,11 +23,13 @@ export default handle(async (req, res) => {
   const m = k.match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/);
   const ok = m && (() => { const a = Buffer.from(viewToken(m[1])), b = Buffer.from(m[2]); return a.length === b.length && crypto.timingSafeEqual(a, b); })();
   if (!ok) return send(res, 404, { error: "We couldn't find that request. Check the link in your confirmation email." });
-  if (b && (b.approve || b.drop || b.redo || typeof b.auto === "boolean")) {   // approving emails: the owner only
+  if (b && (b.approve || b.drop || b.redo || b.form || b.fix || typeof b.auto === "boolean")) {   // approving emails: the owner only
     if (!/^application\/json/i.test(String(req.headers["content-type"] || ""))) return send(res, 415, { error: "Use JSON" });
     const [r] = await db(`requests?id=eq.${m[1]}&select=*`); if (!r) return send(res, 404, { error: "We couldn't find that request." });
     if (!isOwner(req, r)) return send(res, 403, { error: "Open the link we emailed you, or sign in, to approve emails." });
     const mine = await db(`agent_messages?request_id=eq.${r.id}&direction=eq.out&status=eq.draft&select=id,body`);
+    if (b.form) { const x = await formSent(r, String(b.form)); return send(res, x.error ? 400 : 200, x); }
+    if (b.fix) { if (b.fix.keep) { await db(`requests?id=eq.${r.id}`, { method: "PATCH", body: { agent: { ...(r.agent || {}), fix: { ...((r.agent || {}).fix || {}), done: true } } } }); return send(res, 200, { ok: true, drafts: 0 }); } const x = await correct(r, String(b.fix.car || ""), String(b.fix.now || "")); return send(res, x.error ? 400 : 200, x); }
     if (b.redo) { if (!mine.some((x) => x.id === b.redo)) return send(res, 404, { error: "We couldn't find that email." }); const x = await redo(b.redo, String(b.note || "").trim().slice(0, 500)); return send(res, x.error ? 400 : 200, x); }
     if (b.drop) { if (mine.some((x) => x.id === b.drop)) await db(`agent_messages?id=eq.${b.drop}&status=eq.draft`, { method: "PATCH", body: { status: "discarded" } }); return send(res, 200, { ok: true }); }
     if (typeof b.auto === "boolean") { const consent = await setConsent(r.id, { auto: b.auto, auto_at: new Date().toISOString() }); return send(res, 200, { auto: b.auto, sent: b.auto ? await autoSend({ ...r, consent }) : 0 }); }
@@ -78,16 +80,16 @@ export default handle(async (req, res) => {
     if (pick === "yes" && !told && ops) await sendOps({ to: ops, replyTo: s.email, subject: `${s.name} is interested: ${c.car}`, text: `${s.name} <${s.email}>\n${c.car}${c.price ? " · $" + c.price.toLocaleString("en-US") : ""}\n${[c.dealer, c.city].filter(Boolean).join(", ")}\n${c.url}\n\nOut-the-door price wanted: ${s.wants_quote ? "yes" : "no"}\nOpen: ${siteUrl()}/admin/` });
     return send(res, 200, { ok: true });
   }
-  const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note,email,consent,is_test`);
+  const [r] = await db(`requests?id=eq.${m[1]}&select=id,created_at,status,name,zip,radius_mi,deal_type,deal,months,miles,due_at_signing,timing,sender,cars,user_note,email,consent,is_test,agent`);
   if (!r) { const [s] = await db(`spec_requests?id=eq.${m[1]}&select=*`); if (s) { const g = await guides(s); return send(res, 200, publicFinder({ ...s, guides: g.have, learn: g.need, learning: g.busy })); } }
   if (!r) return send(res, 404, { error: "We couldn't find that request." });
   const offers = await db(`offers?request_id=eq.${m[1]}&visible=is.true&stage=neq.planned&select=id,created_at,updated_at,dealer,dealer_city,car,stage,offer,grade,note,agent&order=created_at.asc`);
   const ranked = offers.filter((o) => rankValue(o.grade) != null && o.stage !== "passed").sort((a, b) => rankValue(a.grade) - rankValue(b.grade));
   const pick = (o, keys) => Object.fromEntries(keys.map((x) => [x, o[x]]));
   const own = isOwner(req, r), msgs = await db(`agent_messages?request_id=eq.${m[1]}&status=neq.discarded&select=id,offer_id,created_at,sent_at,direction,kind,status,to_addr,subject,body,flags,error&order=created_at.asc&limit=300`).catch(() => []), waiting = msgs.filter((x) => x.status === "draft").length;
-  const names = own && msgs.length ? await db(`offers?request_id=eq.${m[1]}&select=id,dealer,dealer_city,car,email_page,website`) : [];
+  const names = own ? await db(`offers?request_id=eq.${m[1]}&select=*`) : [];
   send(res, 200, {
-    own, waiting, ...(own ? { mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), ...(x.status === "draft" ? { body: withSign(x.body, x.kind) } : {}), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, addr: x.direction === "out" && x.kind === "first" ? trust(o, x) : "" }; }) } } : {}),
+    own, waiting, ...(own ? { forms: isTest(r) || r.status === "closed" ? [] : names.filter(needsForm).map((o) => formFor(r, o)), fix: (r.agent || {}).fix && !r.agent.fix.done ? r.agent.fix : null, mail: { auto: !!(r.consent || {}).auto, test: isTest(r), closed: r.status === "closed", messages: msgs.map((x) => { const o = names.find((y) => y.id === x.offer_id) || {}; return { ...pick(x, ["id", "offer_id", "direction", "kind", "status", "subject", "body", "flags", "error"]), ...(x.status === "draft" ? { body: withSign(x.body, x.kind) } : {}), at: x.sent_at || x.created_at, dealer: o.dealer, city: o.dealer_city, car: o.car, to: x.direction === "out" ? x.to_addr : "", page: o.email_page, addr: x.direction === "out" && x.kind === "first" ? trust(o, x) : "" }; }) } } : {}),
     request: { ...pick(r, ["created_at", "zip", "radius_mi", "deal_type", "deal", "months", "miles", "due_at_signing", "timing", "sender", "cars", "user_note"]),
       name: String(r.name || "").split(" ")[0], stage: Math.max(0, STAGES.indexOf(r.status)) },
     offers: offers.map((o) => pick(o, ["id", "updated_at", "dealer", "dealer_city", "car", "stage", "offer", "grade", "note"])).map((o, i) => ({ ...o, bounced: !!(offers[i].agent || {}).bounced })), best: ranked[0] ? ranked[0].id : null
