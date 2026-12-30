@@ -20,7 +20,11 @@ export function analyze(x, { at, sent, offer, grade, missing = [] }) {
   if (offer) a.quote = Object.fromEntries(Object.entries({ off: m.discount, mf: offer.mf, doc: offer.doc_fee, addons: offer.addons, left: m.notInPayment, grade: (grade || {}).grade }).filter(([, v]) => v != null));
   a.next = x.kind === "declined" || x.kind === "auto_reply" ? "none" : !offer ? (x.kind === "visit_only" || a.tactics.some((t) => ["visit_push", "call_push", "credit_app"].includes(t)) ? "numbers_first" : "answer") : missing.length > 1 ? "fill_gaps" : "negotiate"; a.missing = missing; return a;
 }
-export const latest = (o) => (((o || {}).agent || {}).read || []).slice(-1)[0] || null;
+// The newest email, plus every promise made so far. A "just checking in" after a quote hasn't left anything out.
+export const latest = (o) => {
+  const l = ((o || {}).agent || {}).read || [], a = l.at(-1); if (!a) return null; const late = !!(o.offer && !a.quote && l.some((x) => x.quote));
+  return { ...a, promises: [...new Set(l.flatMap((x) => x.promises || []))].slice(-4), ...(late ? { ignored: [], alt: a.alt && a.alt.length ? a.alt : [...l].reverse().find((x) => x.quote).alt || [], next: a.next === "none" ? "none" : "negotiate" } : {}) };
+};
 // What the writer is told about the email it is answering.
 export const brief = (a) => !a ? "" : [a.ignored.length && `They skipped: ${a.ignored.join(", ")}. Ask again for what matters most.`, a.alt.length && `They also mentioned: ${a.alt.join("; ")}`, (a.promises || []).length && `They already promised in writing: ${a.promises.join("; ")}. Don't ask about these again; you can ask for them to appear on the final sheet.`, a.flex === "open" && "They sound willing to move on price.", a.flex === "firm" && "They say the price is firm, so ask about fees, rebates and the rate instead of repeating the price request.",
   a.next === "numbers_first" && "They want a visit, call or application before giving numbers. Say you'll come in once the numbers are in writing, and make it easy: ask for just the selling price, the rate and the total due at signing.", a.tactics.includes("payment_only") && "They gave only a payment. Ask what price and rate it's based on.", a.tactics.includes("urgency") && "They mention a deadline. Don't react to it."].filter(Boolean).join("\n");

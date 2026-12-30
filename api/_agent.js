@@ -272,7 +272,7 @@ export async function takeReply(box, m, o) {
   if (x.has_numbers && x.offer) { const p = await priced(r, x.offer, str(x.car, 120) || o.car, x.zero_due, o.id); if (p) { alts = await others(r, x, o, o.id); row = { ...row, ...p, stage: "quoted", quoted_at: o.quoted_at || m.at, first_offer: o.first_offer || p.offer }; } }
   if (!row.stage) row.stage = x.kind === "declined" ? "passed" : x.kind === "auto_reply" ? o.stage : ["planned", "contacted"].includes(o.stage) ? "replied" : o.stage;
   if (x.kind !== "auto_reply") row.note = str(x.summary, 300);
-  const seenQuote = row.offer || null, a = analyze(x, { at: m.at, sent: o.sent_at, offer: seenQuote, grade: row.grade, missing: seenQuote ? missing(seenQuote) : [] }); row.agent = { ...(o.agent || {}), read: [...((o.agent || {}).read || []), a].slice(-6), ...(alts.length || row.offer ? { alts } : {}), ...(files.length ? { files: [...((o.agent || {}).files || []), ...files].slice(-12) } : {}), ...(stickers.length ? { stickers } : {}) };
+  const seenQuote = row.offer || null, quoted = row.offer || o.offer || null, qGrade = row.offer ? row.grade : fresh(o).grade, a = analyze(x, { at: m.at, sent: o.sent_at, offer: seenQuote, grade: row.grade, missing: seenQuote ? missing(seenQuote) : [] }); row.agent = { ...(o.agent || {}), read: [...((o.agent || {}).read || []), a].slice(-6), ...(alts.length || row.offer ? { alts } : {}), ...(files.length ? { files: [...((o.agent || {}).files || []), ...files].slice(-12) } : {}), ...(stickers.length ? { stickers } : {}) };
   await add("agent_messages", { ...base, kind: "dealer", flags: x.asks_if_person ? ["Asks if they're talking to a person"] : [] });   // unique gmail_id: a message is only ever handled once
   const [saved] = await patch("offers", `id=eq.${o.id}`, row);
   if (row.offer && ["new", "reviewing", "outreach"].includes(r.status)) await patch("requests", `id=eq.${r.id}`, { status: "comparing" });
@@ -280,13 +280,15 @@ export async function takeReply(box, m, o) {
   const before = await outs(o), viaForm = !before.length || (!!(o.agent || {}).form && !before.some((y) => y.kind !== "first")), noreply = /no-?reply|donotreply|notifications?@/i.test(m.from);
   if (x.kind === "auto_reply" && viaForm && !noreply) { const c = (r.cars || []).find((y) => carText(y) === o.car) || (r.cars || [])[0]; await add("agent_messages", { request_id: r.id, offer_id: o.id, direction: "out", kind: "reply", status: "draft", to_addr: m.from, subject: re(m.subject || o.car), body: withSign(firstEmail(fromRequest(r, c, o.voice || "friendly"))), flags: [] }); return 1; }
   if (["declined", "auto_reply"].includes(x.kind) || (viaForm && noreply)) return 1;
-  const need = row.offer ? missing(row.offer) : [], facts = `${row.offer ? `Their quote: ${line({ ...saved, offer: row.offer, grade: row.grade })}` : "They haven't given numbers yet."}${need.length ? `\nMissing from their quote: ${need.join(", ")}` : ""}${row.offer && row.grade.asks.length ? `\nFair things to push on: ${row.grade.asks.join(" ")}` : ""}${(x.asks || []).length ? `\nThey asked: ${x.asks.join("; ")}` : ""}`, found = x.about_spec ? await lookup(o.car, m.text) : { text: "", now: "" };
+  const need = quoted ? missing(quoted) : [], facts = `${quoted ? `Their quote: ${line({ ...saved, offer: quoted, grade: qGrade })}` : "They haven't given numbers yet."}${need.length ? `\nMissing from their quote: ${need.join(", ")}` : ""}${quoted && qGrade && qGrade.asks.length ? `\nFair things to push on: ${qGrade.asks.join(" ")}` : ""}${(x.asks || []).length ? `\nThey asked: ${x.asks.join("; ")}` : ""}`, found = x.about_spec ? await lookup(o.car, m.text) : { text: "", now: "" };
   if (found.now && !((r.cars || []).find((c) => carText(c) === o.car) || {}).now && !(r.agent || {}).fix) {
     // Approving by hand: switch the car and have the corrections ready. Approving everything: ask first, because the corrections would go out on their own.
     const fix = { car: o.car, now: found.now, dealer: o.dealer }; r.agent = { ...(r.agent || {}), fix }; await patch("requests", `id=eq.${r.id}`, { agent: r.agent }); if (!(r.consent || {}).auto) await correct(r, o.car, found.now, true).catch((e) => console.error("correct", e.message));
   }
   const goal = viaForm ? "They only know the car from their website form. Thank them, answer what they asked, and give the full request: the terms, colors and must-haves, and an itemized quote by email." : "Answer what they asked from the facts, and ask for the itemized quote by email.";
-  if (!row.offer || need.length || (x.asks || []).length || x.asks_if_person) await draft(r, saved, "reply", row.offer ? "Thank them, ask for the missing numbers and answer what they asked." : goal, facts + (found.text ? `\nChecked online:\n${found.text}` : ""), m.text, re(m.subject || o.car));
+  // A nudge from someone whose quote we haven't answered: rewrite the waiting pushback so it fits their latest email.
+  if (!row.offer && quoted) { await stalePress(saved); const l = (await outs(o)).filter((y) => y.status === "sent" && ["press", "reply"].includes(y.kind)); if (!(x.asks || []).length && !x.asks_if_person && !(l.length && new Date(l.at(-1).sent_at || l.at(-1).created_at) > new Date(o.quoted_at || 0))) return 1; }
+  if (!quoted || !row.offer || need.length || (x.asks || []).length || x.asks_if_person) await draft(r, saved, "reply", !row.offer && quoted ? "They already sent their quote. Answer this email briefly. If they moved or held on price, say you've noted it and are comparing written offers." : row.offer ? "Thank them, ask for the missing numbers and answer what they asked." : goal, facts + (found.text ? `\nChecked online:\n${found.text}` : ""), m.text, re(m.subject || o.car));
   return 1;
 }
 // The shopper tells us what to change and the draft is written again. Their note is a fact like any other, so its numbers are allowed.
@@ -302,12 +304,19 @@ export async function redo(id, note, answer) {
 }
 // ---------- 6. Pushing back with the best real quote ----------
 const fresh = (o) => { try { const g = o.grade || {}; return o.offer ? { ...o, grade: gradeOffer(o.offer, g.comps || g.sales || g.market ? { list: g.comps || [], discounts: [], sales: g.sales, market: g.market } : null) } : o; } catch { return o; } };
+// An unsent pushback nobody has edited is thrown away so a better one can be written.
+const PRESS = 2;
+async function stalePress(o) {
+  if ((o.agent || {}).redo) return false; const d = await patch("agent_messages", `offer_id=eq.${o.id}&direction=eq.out&kind=eq.press&status=eq.draft`, { status: "discarded" }); if (!d.length) return false;
+  o.agent = { ...(o.agent || {}) }; delete o.agent.pressed; await patch("offers", `id=eq.${o.id}`, { agent: o.agent }); return true;
+}
 export async function press(r) {
   const offers = (await db(`offers?request_id=eq.${r.id}&stage=in.(quoted,negotiating)&select=*`)).map(fresh).filter((o) => o.grade && rankValue(o.grade) != null).map((o) => ({ ...o, top: [o, ...((o.agent || {}).alts || []).map(fresh)].filter((y) => rankValue(y.grade) != null).sort((a, b) => rankValue(a.grade) - rankValue(b.grade))[0] })).sort((a, b) => rankValue(a.top.grade) - rankValue(b.top.grade)), best = offers[0]; let n = 0; if (!best) return 0;
   for (const o of offers) {
+    if ((o.agent || {}).pressed && o.agent.pressv !== PRESS) await stalePress(o);   // written by an older version
     const mine = rankValue(o.top.grade), top = o.id === best.id, vs = top ? "" : `${best.id}:${Math.round(rankValue(best.top.grade))}`, key = top ? `own:${Math.round(mine)}` : vs; if ((o.agent || {}).pressed === key || missing(o.offer).length > 1 || (!top && mine < rankValue(best.top.grade) * 1.015)) continue;
     const aim = target(o, await lessonsFor(r, o)), facts = `Their quote: ${line(o)}${o.grade.asks.length ? `\nFair things to push on: ${o.grade.asks.join(" ")}` : ""}${aim ? `\n${aim}` : ""}${top ? "" : `\nA real competing written quote: ${line(best.top)}`}`, [last] = await db(`agent_messages?offer_id=eq.${o.id}&direction=eq.in&select=body,subject&order=created_at.desc&limit=1`);
-    if (await draft(r, o, "press", top ? `Thank them for the quote. ${o.grade.metrics.notInPayment ? "First ask about the cost that isn't in the payment, then make" : "Don't ask about fees or amounts due; that's settled. Make"} the one price request in the facts. If they priced two cars, make the same request for both. If they only mention another car without pricing it, ask for the same numbers on it. Don't say it's the best quote so far.` : "Tell them about the better written quote and ask if they can beat it, or fix the parts of theirs that are out of line.", facts, last && last.body, re((last && last.subject) || o.car))) { n++; await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), pressed: key } }); }
+    if (await draft(r, o, "press", top ? `Thank them for the quote. ${o.grade.metrics.notInPayment ? "First ask about the cost that isn't in the payment, then make" : "Don't ask about fees or amounts due; that's settled. Make"} the one price request in the facts. If they priced two cars, make the same request for both. If they only mention another car without pricing it, ask for the same numbers on it. Don't say it's the best quote so far.` : "Tell them about the better written quote and ask if they can beat it, or fix the parts of theirs that are out of line.", facts, last && last.body, re((last && last.subject) || o.car))) { n++; await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), pressed: key, pressv: PRESS } }); }
   }
   return n;
 }
