@@ -341,6 +341,28 @@ async function bySender(m) {
   if (!l.length) return null; const open = await db(`requests?id=in.(${[...new Set(l.map((o) => o.request_id))].join(",")})&status=neq.closed&select=id,name,is_test`), live = open.filter((r) => !isTest(r)), named = live.filter((r) => text.includes(String(r.name || "").toLowerCase().trim())), who = live.length > 1 ? named : live;
   l = l.filter((o) => who.some((r) => r.id === o.request_id)); return l.length === 1 ? l[0] : null;
 }
+// Which dealer on the list wrote this? Their name in the text, their domain, or the same person writing from another address (ccerda@ and "Chris Cerda").
+const NOTNAME = /^(sales|team|service|internet|customer|client|your|thank|thanks|dear|hello|hours|address|phone|email|contact|manager|director|specialist|advisor|regards|best|sincerely|parts|dealer|dealership|website|new|used|certified)$/i;
+const plain = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export function whose(list, { from, name, text }, skip) {
+  const t = ` ${plain(text)} `, dom = root(String(from || "").split("@")[1]), p = plain(name).split(" "), who = p.length >= 2 ? p[0][0] + p[p.length - 1] : "", l = list.filter((o) => o.id !== skip && !(o.agent || {}).walkin && !(o.agent || {}).into);
+  return l.find((o) => o.dealer_email && o.dealer_email === from) || l.find((o) => who.length > 3 && String(o.dealer_email || "").split("@")[0] === who) || l.filter((o) => plain(o.dealer).split(" ").length > 1 && t.includes(` ${plain(o.dealer)} `)).sort((a, b) => b.dealer.length - a.dealer.length)[0] || (dom && !CRM.test(dom) ? l.find((o) => [root(o.website), root(String(o.dealer_email || "").split("@")[1])].includes(dom)) : null) || null;
+}
+// "Audi Millburn Anton" → "Audi Millburn": drops the shopper's name and words like Sales from the end.
+export const tidyName = (s, r) => { const w = String(s).trim().split(/\s+/); while (w.length > 2 && (NOTNAME.test(w[w.length - 1]) || plain(r.name).split(" ").includes(plain(w[w.length - 1])))) w.pop(); return w.join(" "); };
+// The same dealership can answer twice, from two people or two systems. One dealer, one row: the emails move over and the extra row is hidden.
+export async function mergeWalkins(r) {
+  const list = await db(`offers?request_id=eq.${r.id}&select=*&order=created_at.asc`); let n = 0;
+  for (const w of list.filter((o) => (o.agent || {}).walkin && !o.agent.into)) {
+    const name = tidyName(w.dealer, r); if (name !== w.dealer) { await patch("offers", `id=eq.${w.id}`, { dealer: name }); w.dealer = name; }
+    const msgs = await db(`agent_messages?offer_id=eq.${w.id}&select=*&order=created_at.asc`), m = msgs.find((x) => x.direction === "in") || {}, twin = list.find((o) => o.id !== w.id && !(o.agent || {}).into && plain(o.dealer) === plain(name) && (!(o.agent || {}).walkin || list.indexOf(o) < list.indexOf(w))), t = twin || whose(list, { from: w.dealer_email || m.to_addr, name: w.dealer, text: `${m.subject || ""} ${m.body || ""}` }, w.id); if (!t) continue;
+    const [T] = await db(`offers?id=eq.${t.id}&select=*`), a = T.agent || {}, b = w.agent || {}, has = (await outs(T)).some((x) => x.status === "draft"), later = !T.replied_at || (w.offer && !T.offer);
+    if (has) await patch("agent_messages", `offer_id=eq.${w.id}&direction=eq.out&status=eq.draft`, { status: "discarded" });   // one reply per dealership
+    await patch("agent_messages", `offer_id=eq.${w.id}`, { offer_id: T.id });
+    await patch("offers", `id=eq.${T.id}`, { updated_at: now(), agent: { ...a, read: [...(b.read || []), ...(a.read || [])].slice(-6), files: [...(a.files || []), ...(b.files || [])].slice(-12), ...(b.stickers && !a.stickers ? { stickers: b.stickers } : {}), ...(b.alts && !a.alts ? { alts: b.alts } : {}) }, ...(later ? { replied_at: w.replied_at || T.replied_at, note: w.note || T.note, ...(["contacted", "planned"].includes(T.stage) || w.offer ? { stage: w.stage } : {}), ...(w.dealer_email && !has ? { dealer_email: w.dealer_email } : {}), ...(w.offer ? { offer: w.offer, first_offer: w.first_offer, grade: w.grade, quoted_at: w.quoted_at, car: w.car } : {}) } : {}) });
+    await patch("offers", `id=eq.${w.id}`, { visible: false, stage: "passed", note: `Same dealership as ${T.dealer}`, agent: { ...b, into: T.id } }); w.agent = { ...b, into: T.id }; n++;
+  } return n;
+}
 // A dealer we didn't have on the list, answering a form sent on their website: the email greets the shopper and names the car. It joins that search as a new dealer.
 export async function newcomer(m) {
   const at = m.from.split("@")[1] || "", dom = root(at), text = `${m.fromName} ${m.subject} ${m.text}`.slice(0, 6000), has = (w) => !!w && new RegExp(`(^|[^a-z0-9])${String(w).toLowerCase().replace(/[^a-z0-9]+/g, "[^a-z0-9]*")}([^a-z0-9]|$)`, "i").test(text);
@@ -349,7 +371,8 @@ export async function newcomer(m) {
   const hit = live.flatMap((r) => (r.cars || []).filter((c) => { const model = c.model === "Other" ? c.other : c.model; return has(model) && (has(c.make) || dom.includes(String(c.make).toLowerCase().replace(/[^a-z]/g, ""))); }).slice(0, 1).map((c) => ({ r, c }))); if (hit.length !== 1) return null;
   const { r, c } = hit[0], make = String(c.make), flat = make.toLowerCase().replace(/[^a-z]/g, ""), host = dom.split(".")[0], cap = (w) => w[0].toUpperCase() + w.slice(1), rest = host.startsWith(flat) && host.length > flat.length + 2 && !/^(usa|america)/.test(host.slice(flat.length)) ? host.slice(flat.length) : "", said = text.match(new RegExp(`\\b${make}(?: of)? (?!${String(c.model).replace(/[^\w ]/g, "")}\\b|Brand|Sales|Service|Certified|Financial|USA|America)[A-Z][a-z]{3,}(?: [A-Z][a-z]{3,})?`));
   if (new RegExp(`^${flat}(usa|ofamerica)?$`).test(host)) return null;   // the manufacturer, not a dealer
-  const dealer = rest ? `${make} ${/^of./.test(rest) && rest.length > 6 ? "of " + cap(rest.slice(2)) : cap(rest)}` : said ? said[0] : str(m.fromName, 60) || dom, mine = await db(`offers?request_id=eq.${r.id}&select=*`), same = mine.find((o) => String(o.dealer).toLowerCase() === dealer.toLowerCase()); if (same) return same; if (mine.length >= 40) return null;
+  const list = await db(`offers?request_id=eq.${r.id}&select=*`), already = whose(list, { from: m.from, name: m.fromName, text }); if (already) return already;
+  const dealer = tidyName(rest ? `${make} ${/^of./.test(rest) && rest.length > 6 ? "of " + cap(rest.slice(2)) : cap(rest)}` : said ? said[0] : str(m.fromName, 60) || dom, r), mine = list, same = mine.find((o) => String(o.dealer).toLowerCase() === dealer.toLowerCase()); if (same) return same; if (mine.length >= 40) return null;
   const id = crypto.randomUUID(); return await add("offers", { id, request_id: r.id, dealer, dealer_city: null, car: carText(c), stage: "contacted", visible: true, sender: "scout", voice: "friendly", website: rest ? dom : null, code: codeOf(id), agent: { form: true, walkin: true } });
 }
 // The dealer's own form, for dealers whose address we can't find. The shopper sends it, because many forms include a consent only they can give.
@@ -427,7 +450,7 @@ export async function checkInbox() { looked = 0;
   for (const id of fresh) {
     if (n >= 8) break;
     try {
-      const m = parse(await read(box.access, id)), code = (m.to.match(/\+([a-f0-9]{16})@/i) || [])[1]; let [o] = code ? await db(`offers?code=eq.${code.toLowerCase()}&select=*`) : []; if (!o && m.threadId) [o] = await db(`offers?thread_id=eq.${encodeURIComponent(m.threadId)}&select=*`); if (!o) o = (await byAlias(m)) || (await bySender(m)) || (await newcomer(m));
+      const m = parse(await read(box.access, id)), code = (m.to.match(/\+([a-f0-9]{16})@/i) || [])[1]; let [o] = code ? await db(`offers?code=eq.${code.toLowerCase()}&select=*`) : []; if (!o && m.threadId) [o] = await db(`offers?thread_id=eq.${encodeURIComponent(m.threadId)}&select=*`); if (!o) o = (await byAlias(m)) || (await bySender(m)) || (await newcomer(m)); if (o && (o.agent || {}).into) [o] = await db(`offers?id=eq.${o.agent.into}&select=*`);
       if (o && !(await db(`agent_messages?gmail_id=eq.${encodeURIComponent(id)}&select=id`)).length) { n += await takeReply(box, m, o); touched.add(o.request_id); } did.push(id);   // mail that isn't about a request is left alone
     } catch (e) { console.error("reply", id, e.message); if (/23505|duplicate/i.test(e.message)) did.push(id); }
   }
@@ -446,6 +469,7 @@ export async function tick() {
     for (const id of box.touched) { const [r] = await db(`requests?id=eq.${id}&select=*`); if (r && r.status !== "closed") { await press(r).catch((e) => console.error("press", e.message)); await tell(r); } }
     const going = await db("requests?status=in.(outreach,comparing,negotiating)&select=*&order=created_at.desc&limit=100"); let wrote = 0;
     if (env("ANTHROPIC_API_KEY", false)) await reread(await opsInbox().catch(() => null)).catch((e) => console.error("reread", e.message));
+    for (const r of going) await mergeWalkins(r).catch((e) => console.error("merge", e.message));
     for (const r of going) await stale(r).catch((e) => console.error("stale", e.message));
     for (const r of going) if (wrote < 3 && r.status !== "outreach" && !box.touched.includes(r.id)) wrote += await press(r).catch((e) => { console.error("press", e.message); return 0; });   // a quote that never got an answer written
     for (const r of going) await nudges(r).catch((e) => console.error("nudge", e.message));
