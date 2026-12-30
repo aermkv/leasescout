@@ -25,7 +25,7 @@ const blank = () => ({
   type: "lease", condition: "new", credit: "", apr: "", incent: [], noAddons: true, tradeOwed: "", cars: [], months: "36", terms: ["36"], promo: true, termOther: "", miles: "10,000", down: "$0",
   pay: "Dealer financing", term: "60", cashDown: "$5,000", trade: "No", tradeCar: "", custom: {},
   zip: "", radius: "50 mi", timing: "Within a month",
-  name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false,
+  name: "", email: "", phone: "", updates: "Email", sender: "scout", tone: "vary", agreeSend: false, agreeAi: false, agreeData: false, agreeForms: false,
   step: 0, maxStep: 0, submitted: null
 });
 let S = load();
@@ -276,6 +276,7 @@ function vSend() {
     <label class="check"><input type="checkbox" data-k="agreeSend" ${S.agreeSend ? "checked" : ""}><span>Spec Scout may draft emails to dealers in my name and send the ones I approve, or all of them if I switch that on.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeAi" ${S.agreeAi ? "checked" : ""}><span>AI writes the emails and reads the replies, and it can make mistakes. Nothing commits me to a deal, and my credit and income are never shared.</span></label>
     <label class="check"><input type="checkbox" data-k="agreeData" ${S.agreeData ? "checked" : ""}><span>Spec Scout is free during the beta. You may use my results with my name and contact details removed. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/terms.html" target="_blank" rel="noopener">Terms</a></span></label>
+    <label class="check"><input type="checkbox" data-k="agreeForms" ${S.agreeForms ? "checked" : ""}><span><b>Optional: get more quotes.</b> Some dealers only answer through a form on their website. Fill those in for me with my name, ZIP code and a Spec Scout email. For me, agree to each dealer's and carmaker's form terms, including consent to marketing calls and texts. My phone number is never entered.</span></label>
   </div>`;
 }
 
@@ -354,7 +355,7 @@ function check(step) {
   if (step === "send") {
     if (!S.name.trim()) return "Add your name.";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return "Enter a valid email address.";
-    if (!S.agreeSend || !S.agreeAi || !S.agreeData) return "Tick all three boxes to send your request.";
+    if (!S.agreeSend || !S.agreeAi || !S.agreeData) return "Tick the first three boxes to send your request.";
   }
   return "";
 }

@@ -143,7 +143,7 @@ function approveTab() {
         ${o.email_page && m.kind === "first" ? `<p style="margin:0;font-size:13px"><a class="link" href="${esc(o.email_page)}" target="_blank" rel="noopener noreferrer">Where we found this address <i class="arr out" aria-hidden="true"></i></a></p>` : ""}
         <textarea readonly data-e="body" aria-label="Email text" style="min-height:190px">${esc(e.body ?? m.body)}</textarea><div class="row"><button class="link" data-act="adrop" style="color:var(--err)">Discard</button></div></div>`; }).join("")}
       <p class="faint">${(q.consent || {}).auto ? "Approve all is on: these go out by themselves, except flagged ones." : "The customer approves these on their page."}${q.view ? ` <a class="link" href="${esc(q.view)}" target="_blank" rel="noopener">Open their page <i class="arr out" aria-hidden="true"></i></a>` : ""}</p></section>`;
-  }).join("") : `<p class="empty">Nothing waiting. New requests and dealer replies are checked every 5 minutes.</p>`);
+  }).join("") : `<p class="empty">Nothing waiting. New requests and dealer replies are checked every 5 minutes.</p>`) + ((ag.forms || []).length ? `<h2 class="h3" style="margin-top:28px">Website forms to fill in</h2><p class="faint">These customers agreed to it. Leave the phone number blank, use the exact email shown, then press Sent.</p>` + ag.forms.map((x) => `<section class="nbox" style="margin-bottom:18px"><h2>${esc(x.name)}</h2>${x.list.map((f) => `<div style="border-top:1px solid var(--line);padding-top:12px"><p style="margin:0"><b>${esc(f.dealer)}</b> · <a class="link" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${f.exact ? "Open the car" : "Open their site"}</a></p><p class="faint" style="margin:4px 0;user-select:all">${esc([f.first, f.last].join(" "))} · ${esc(f.zip)} · ${esc(f.email)}</p><button class="btn small ghost" data-act="formsent" data-id="${esc(f.id)}">Sent</button></div>`).join("")}</section>`).join("") : "");
 }
 function agentBox(q) {
   if (!ag || !ag.ready) return ""; const a = q.agent || {}, M = ag.messages.filter((m) => m.request_id === q.id && m.status !== "discarded"), none = (q.offers || []).filter((o) => o.stage === "planned" && !o.dealer_email);
@@ -347,6 +347,7 @@ document.addEventListener("click", async (e) => {
     if (!ag.paused && !confirm("Stop every dealer email, for everyone, until you resume?")) return;
     try { await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ pause: !ag.paused }) }); await load(); } catch (err) { alert(err.message); }
   }
+  else if (t.dataset.act === "formsent") { t.disabled = true; try { await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ formSent: t.dataset.id }) }); await load(); } catch (err) { alert(err.message); t.disabled = false; } }
   else if (t.dataset.act === "adrop") { if (!confirm("Discard this email?")) return; try { await api("/api/admin/agent", { method: "POST", body: JSON.stringify({ discard: t.closest("[data-mail]").dataset.mail }) }); await load(); } catch (err) { alert(err.message); } }
   else if (t.dataset.act === "arun" || t.dataset.act === "afind") {
     const out = t.dataset.act === "arun" ? $("#arun") : t.parentElement.querySelector(".saved"); t.disabled = true; out.textContent = "Working, up to a few minutes";

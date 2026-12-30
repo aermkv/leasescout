@@ -341,6 +341,17 @@ async function bySender(m) {
   if (!l.length) return null; const open = await db(`requests?id=in.(${[...new Set(l.map((o) => o.request_id))].join(",")})&status=neq.closed&select=id,name,is_test`), live = open.filter((r) => !isTest(r)), named = live.filter((r) => text.includes(String(r.name || "").toLowerCase().trim())), who = live.length > 1 ? named : live;
   l = l.filter((o) => who.some((r) => r.id === o.request_id)); return l.length === 1 ? l[0] : null;
 }
+// A dealer we didn't have on the list, answering a form sent on their website: the email greets the shopper and names the car. It joins that search as a new dealer.
+export async function newcomer(m) {
+  const at = m.from.split("@")[1] || "", dom = root(at), text = `${m.fromName} ${m.subject} ${m.text}`.slice(0, 6000), has = (w) => !!w && new RegExp(`(^|[^a-z0-9])${String(w).toLowerCase().replace(/[^a-z0-9]+/g, "[^a-z0-9]*")}([^a-z0-9]|$)`, "i").test(text);
+  if (!at || m.bounce || m.auto || /^(gmail|yahoo|hotmail|outlook|aol|icloud|google|specscout|facebook|carfax|cargurus|cars|autotrader|edmunds|truecar|kbb)\./.test(dom)) return null;
+  const live = (await db(`requests?created_at=gte.${new Date(Date.now() - 30 * DAY).toISOString()}&status=neq.closed&select=*&order=created_at.desc&limit=200`)).filter((r) => !isTest(r) && has(first(r)));
+  const hit = live.flatMap((r) => (r.cars || []).filter((c) => { const model = c.model === "Other" ? c.other : c.model; return has(model) && (has(c.make) || dom.includes(String(c.make).toLowerCase().replace(/[^a-z]/g, ""))); }).slice(0, 1).map((c) => ({ r, c }))); if (hit.length !== 1) return null;
+  const { r, c } = hit[0], make = String(c.make), flat = make.toLowerCase().replace(/[^a-z]/g, ""), host = dom.split(".")[0], cap = (w) => w[0].toUpperCase() + w.slice(1), rest = host.startsWith(flat) && host.length > flat.length + 2 && !/^(usa|america)/.test(host.slice(flat.length)) ? host.slice(flat.length) : "", said = text.match(new RegExp(`\\b${make}(?: of)? (?!${String(c.model).replace(/[^\w ]/g, "")}\\b|Brand|Sales|Service|Certified|Financial|USA|America)[A-Z][a-z]{3,}(?: [A-Z][a-z]{3,})?`));
+  if (new RegExp(`^${flat}(usa|ofamerica)?$`).test(host)) return null;   // the manufacturer, not a dealer
+  const dealer = rest ? `${make} ${/^of./.test(rest) && rest.length > 6 ? "of " + cap(rest.slice(2)) : cap(rest)}` : said ? said[0] : str(m.fromName, 60) || dom, mine = await db(`offers?request_id=eq.${r.id}&select=*`), same = mine.find((o) => String(o.dealer).toLowerCase() === dealer.toLowerCase()); if (same) return same; if (mine.length >= 40) return null;
+  const id = crypto.randomUUID(); return await add("offers", { id, request_id: r.id, dealer, dealer_city: null, car: carText(c), stage: "contacted", visible: true, sender: "scout", voice: "friendly", website: rest ? dom : null, code: codeOf(id), agent: { form: true, walkin: true } });
+}
 // The dealer's own form, for dealers whose address we can't find. The shopper sends it, because many forms include a consent only they can give.
 // The address they paste carries this dealer's code, so the answer comes back here as a normal conversation.
 export async function formSent(r, id) {
@@ -412,15 +423,15 @@ async function lookAgain(r, o) {
 // ---------- the loop ----------
 export async function checkInbox() { looked = 0;
   const box = await opsInbox(); if (!box || !box.canRead) return { read: 0, touched: [], can: false };
-  const [seenRow] = await db("ops_settings?key=eq.agent_seen2&select=value"), seen = new Set(JSON.parse((seenRow && seenRow.value) || "[]")), fresh = (await newest(box.access)).filter((id) => !seen.has(id)).slice(0, 25).reverse(), touched = new Set(), did = []; let n = 0;
+  const [seenRow] = await db("ops_settings?key=eq.agent_seen3&select=value"), seen = new Set(JSON.parse((seenRow && seenRow.value) || "[]")), fresh = (await newest(box.access)).filter((id) => !seen.has(id)).slice(0, 25).reverse(), touched = new Set(), did = []; let n = 0;
   for (const id of fresh) {
     if (n >= 8) break;
     try {
-      const m = parse(await read(box.access, id)), code = (m.to.match(/\+([a-f0-9]{16})@/i) || [])[1]; let [o] = code ? await db(`offers?code=eq.${code.toLowerCase()}&select=*`) : []; if (!o && m.threadId) [o] = await db(`offers?thread_id=eq.${encodeURIComponent(m.threadId)}&select=*`); if (!o) o = (await byAlias(m)) || (await bySender(m));
+      const m = parse(await read(box.access, id)), code = (m.to.match(/\+([a-f0-9]{16})@/i) || [])[1]; let [o] = code ? await db(`offers?code=eq.${code.toLowerCase()}&select=*`) : []; if (!o && m.threadId) [o] = await db(`offers?thread_id=eq.${encodeURIComponent(m.threadId)}&select=*`); if (!o) o = (await byAlias(m)) || (await bySender(m)) || (await newcomer(m));
       if (o && !(await db(`agent_messages?gmail_id=eq.${encodeURIComponent(id)}&select=id`)).length) { n += await takeReply(box, m, o); touched.add(o.request_id); } did.push(id);   // mail that isn't about a request is left alone
     } catch (e) { console.error("reply", id, e.message); if (/23505|duplicate/i.test(e.message)) did.push(id); }
   }
-  if (did.length) await db("ops_settings?on_conflict=key", { method: "POST", prefer: "resolution=merge-duplicates", body: { key: "agent_seen2", value: JSON.stringify([...seen, ...did].slice(-400)), updated_at: now() } });
+  if (did.length) await db("ops_settings?on_conflict=key", { method: "POST", prefer: "resolution=merge-duplicates", body: { key: "agent_seen3", value: JSON.stringify([...seen, ...did].slice(-400)), updated_at: now() } });
   return { read: n, touched: [...touched], can: true };
 }
 export async function tick() {

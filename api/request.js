@@ -53,7 +53,7 @@ export default handle(async (req, res) => {
     months: type === "lease" ? parseInt(b.months, 10) || 36 : parseInt(b.term, 10) || 0,
     miles: type === "lease" ? str(b.miles, 10) : "", due_at_signing: type === "lease" ? str(b.down, 20) : str(b.cashDown, 20), timing: str(b.timing, 40),
     sender, tone: oneOf(b.tone, ["vary", "brief", "friendly", "business"], "vary"),
-    cars, consent: { send: true, ai: true, data: true, at: new Date().toISOString(), visitor: visitor(req) },
+    cars, consent: { send: true, ai: true, data: true, forms: b.agreeForms === true, at: new Date().toISOString(), visitor: visitor(req) },
     source: str(b.source, 300), user_agent: str(b.ua, 300)
   };
   const [saved] = await saveWith("requests", "POST", row, b.test === true ? { is_test: true } : null);
