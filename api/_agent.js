@@ -250,7 +250,7 @@ async function draft(r, o, kind, goal, facts, last, subject) {
 const re = (s) => (/^re:/i.test(s) ? s : "Re: " + s);
 // Everything they attached, price sheets first. Logos and other small pictures are skipped.
 async function papers(box, m) {
-  const kind = (f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) ? "application/pdf" : /^image\/(png|jpe?g|webp)$/i.test(f.type) ? f.type.toLowerCase().replace("jpg", "jpeg") : "", all = m.files.map((f, i) => ({ ...f, i, t: kind(f) })).filter((f) => f.t && f.size > (f.t === "application/pdf" ? 1000 : 15000) && f.size < 8e6).sort((a, b) => (b.t === "application/pdf") - (a.t === "application/pdf") || a.i - b.i), content = [], files = []; let room = 18e6;
+  const kind = (f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) ? "application/pdf" : /^image\/(png|jpe?g|webp)$/i.test(f.type) ? f.type.toLowerCase().replace("jpg", "jpeg") : "", all = m.files.map((f, i) => ({ ...f, i, t: kind(f) })).filter((f) => f.t && f.size > (f.t === "application/pdf" ? 1000 : 6000) && !/logo|icon|signature|facebook|instagram|linkedin|outlook-/i.test(f.name) && f.size < 8e6).sort((a, b) => (b.t === "application/pdf") - (a.t === "application/pdf") || a.i - b.i), content = [], files = []; let room = 18e6;
   for (const f of all.slice(0, 8)) { if (f.size > room) continue; try { const data = await attachment(box.access, m.id, f.id); room -= f.size; files.push({ g: m.id, i: f.i, name: str(f.name, 80), t: f.t, z: f.size }); content.push({ type: "text", text: `Attachment ${files.length}: ${str(f.name, 80)}` }, { type: f.t === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: f.t, data } }); } catch (e) { console.error("attachment", e.message); } }
   return { content, files, skipped: m.files.filter((f) => kind(f) && f.size >= 8e6).length };
 }
@@ -412,17 +412,25 @@ export async function stale(r) {
 }
 // Replies read by an older version of this step are read again, attachments included, one at a time. A pushback nobody has touched is rewritten from the new reading.
 export async function reread(box) {
-  const l = (await db("offers?replied_at=not.is.null&select=*&order=updated_at.desc&limit=60")).filter((o) => { const a = o.agent || {}; return !a.read || (a.read.length && a.read.at(-1).v !== 2) || (!a.read.length && !a.reread); }).slice(0, 1);
-  for (const o of l) { const extra = { reread: true }; let read1 = (o.agent || {}).read || [], offer = o.offer, press1 = false; try { const [[m], [r]] = await Promise.all([db(`agent_messages?offer_id=eq.${o.id}&direction=eq.in&kind=eq.dealer&select=body,created_at,gmail_id&order=created_at.desc&limit=1`), db(`requests?id=eq.${o.request_id}&select=*`)]);
+  const l = (await db("offers?replied_at=not.is.null&select=*&order=updated_at.desc&limit=60")).filter((o) => { const a = o.agent || {}; const v = a.read && a.read.length ? a.read.at(-1).v || 0 : 0; return !a.read || (a.read.length && v < (o.offer ? 2 : 3)) || (!a.read.length && !a.reread); })
+    .sort((a, b) => /no numbers|no pric|without giving|below|attached|proposal/i.test(String(b.note)) - /no numbers|no pric|without giving|below|attached|proposal/i.test(String(a.note))).slice(0, 2);   // the ones that look like we missed something go first
+  for (const o of l) { const extra = { reread: true }; let read1 = (o.agent || {}).read || [], offer = o.offer, press1 = false, found = null, note = null, again = null; try { const [[m], [r]] = await Promise.all([db(`agent_messages?offer_id=eq.${o.id}&direction=eq.in&kind=eq.dealer&select=id,body,subject,created_at,gmail_id&order=created_at.desc&limit=1`), db(`requests?id=eq.${o.request_id}&select=*`)]);
     if (m && r && !isTest(r)) {
       let mail = { text: m.body, files: [] }; if (box && box.canRead && m.gmail_id) mail = parse(await read(box.access, m.gmail_id));
-      const { x, files, stickers } = await readReply(box, mail, r, o); if (offer && x.zero_due && offer.type !== "buy") offer = { ...offer, das: 0, zero_due: true };
+      const { x, files, stickers } = await readReply(box, mail, r, o); if (mail.text !== m.body) await patch("agent_messages", `id=eq.${m.id}`, { body: mail.text });
+      if (!offer && x.has_numbers && x.offer) { found = await priced(r, x.offer, str(x.car, 120) || o.car, x.zero_due, o.id); if (found) offer = found.offer; } if (!o.offer && x.kind !== "auto_reply") note = str(x.summary, 300);
+      if (!o.offer && (found || mail.text !== m.body || files.length)) again = { r, m, x, text: mail.text };
+      if (offer && x.zero_due && offer.type !== "buy") offer = { ...offer, das: 0, zero_due: true };
       const all = offer ? [...(await others(r, x, o, o.id)), x.offer ? await priced(r, x.offer, str(x.car, 120) || o.car, x.zero_due, o.id) : null].filter((q) => q && Math.abs((q.offer.monthly ?? q.offer.otd ?? 0) - (offer.monthly ?? offer.otd ?? 0)) > 1) : [], g = fresh({ ...o, offer });
-      Object.assign(extra, files.length ? { files } : {}, stickers.length ? { stickers } : {}, offer ? { alts: all } : {}); read1 = [...read1.slice(0, -1), analyze(x, { at: m.created_at, sent: o.sent_at, offer, grade: g.grade, missing: offer ? missing(offer) : [] })]; press1 = !!offer;
-    } } catch (e) { console.error("reread", e.message); if (/time|529|429|overload|Gmail 5/i.test(e.message) && ((o.agent || {}).rereads || 0) < 3) { await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), rereads: ((o.agent || {}).rereads || 0) + 1 } }); continue; } read1 = read1.map((a) => ({ ...a, v: 2 })); }
+      Object.assign(extra, files.length ? { files } : {}, stickers.length ? { stickers } : {}, all.length ? { alts: all } : {}); read1 = [...read1.slice(0, -1), analyze(x, { at: m.created_at, sent: o.sent_at, offer, grade: g.grade, missing: offer ? missing(offer) : [] })]; press1 = !!offer;
+    } } catch (e) { console.error("reread", e.message); if (/time|529|429|overload|Gmail 5/i.test(e.message) && ((o.agent || {}).rereads || 0) < 3) { await patch("offers", `id=eq.${o.id}`, { agent: { ...(o.agent || {}), rereads: ((o.agent || {}).rereads || 0) + 1 } }); continue; } read1 = read1.map((a) => ({ ...a, v: 3 })); }
     const [n] = await db(`offers?id=eq.${o.id}&select=agent`), agent = { ...((n || {}).agent || {}), read: read1, ...extra };
     if (press1 && !agent.redo) { const d = await patch("agent_messages", `offer_id=eq.${o.id}&direction=eq.out&kind=eq.press&status=eq.draft`, { status: "discarded" }); if (d.length) delete agent.pressed; }
-    await patch("offers", `id=eq.${o.id}`, { agent, ...(offer !== o.offer ? { offer } : {}) }); }
+    await patch("offers", `id=eq.${o.id}`, { agent, ...(note ? { note } : {}), ...(found ? { ...found, stage: "quoted", quoted_at: now(), first_offer: found.offer } : offer !== o.offer ? { offer } : {}) });
+    // The waiting reply was written without those numbers: write it again, unless the shopper has worked on it.
+    if (again && !agent.redo) { const old = await patch("agent_messages", `offer_id=eq.${o.id}&direction=eq.out&kind=eq.reply&status=eq.draft`, { status: "discarded" }), [w] = await db(`offers?id=eq.${o.id}&select=*`), need = found ? missing(found.offer) : [];
+      if (old.length && (!found || need.length > 1 || (again.x.asks || []).length)) await draft(again.r, w, "reply", found ? "Thank them, ask for the missing numbers and answer what they asked." : "Answer what they asked from the facts, and ask for the itemized lease quote by email.", `${found ? `Their quote: ${line(w)}` : "They haven't given usable lease numbers yet."}${need.length ? `\nMissing from their quote: ${need.join(", ")}` : ""}${(again.x.asks || []).length ? `\nThey asked: ${again.x.asks.join("; ")}` : ""}`, again.text, re(again.m.subject || o.car)); }
+    }
   return l.length;
 }
 // One of the files a dealer sent, fetched from the inbox when the shopper opens it. We don't keep copies.
